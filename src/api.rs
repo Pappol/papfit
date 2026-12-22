@@ -4,7 +4,7 @@ use serde::Serialize;
 use utoipa::{OpenApi, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-use crate::{AppState, backup};
+use crate::{AppState, backup, weight};
 
 #[derive(OpenApi)]
 #[openapi(info(title = "Papfit", description = "Diet, weight and exercise tracker"))]
@@ -12,7 +12,12 @@ struct ApiDoc;
 
 pub fn router(state: AppState) -> Router {
     let (router, openapi) = OpenApiRouter::with_openapi(ApiDoc::openapi())
-        .nest("/api/v1", OpenApiRouter::new().routes(routes!(health)))
+        .nest(
+            "/api/v1",
+            OpenApiRouter::new()
+                .routes(routes!(health))
+                .merge(weight::router()),
+        )
         .with_state(state)
         .split_for_parts();
     router.route(

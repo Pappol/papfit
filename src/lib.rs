@@ -1,11 +1,14 @@
 pub mod api;
 pub mod backup;
 pub mod db;
+mod error;
+mod origin;
 pub mod web;
+mod weight;
 
 use std::path::PathBuf;
 
-use axum::Router;
+use axum::{Router, middleware};
 use sqlx::SqlitePool;
 use tower_http::trace::TraceLayer;
 
@@ -18,5 +21,6 @@ pub struct AppState {
 pub fn app(state: AppState) -> Router {
     api::router(state)
         .fallback(web::serve)
+        .layer(middleware::from_fn(origin::refuse_other_sites))
         .layer(TraceLayer::new_for_http())
 }

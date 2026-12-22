@@ -19,3 +19,74 @@ body {
 	margin: 0;
 	-webkit-text-size-adjust: 100%;
 }
+
+h1 {
+	margin-block: 1rem;
+	font-size: 1.5rem;
+}
+
+h2 {
+	margin-block: 0 0.75rem;
+	font-size: 1.125rem;
+}
+
+section {
+	margin-bottom: 1rem;
+	padding: 1rem;
+	border: 1px solid var(--border);
+	border-radius: 0.75rem;
+	background: var(--surface);
+}
+
+section > p:first-child {
+	margin-top: 0;
+}
+
+label {
+	color: var(--text-muted);
+	font-size: 0.875rem;
+}
+
+input {
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	height: 2.75rem;
+	margin-top: 0.25rem;
+	padding-inline: 0.75rem;
+	border: 1px solid var(--border);
+	border-radius: 0.5rem;
+	background: var(--background);
+	color: var(--text);
+	/* iOS zooms into inputs with smaller text. */
+	font: inherit;
+	font-size: 1rem;
+	appearance: none;
+}
+
+button.primary {
+	min-height: 2.75rem;
+	padding-inline: 1.25rem;
+	border: 0;
+	border-radius: 0.5rem;
+	background: var(--accent);
+	color: var(--surface);
+	font: inherit;
+	font-weight: 600;
+}
+
+button:disabled {
+	opacity: 0.6;
+}
+
+.muted {
+	color: var(--text-muted);
+}
+
+.warning {
+	color: var(--warning);
+}
+
+.danger {
+	color: var(--danger);
+}

@@ -8,10 +8,12 @@
 	<a href="/">Papfit</a>
 </header>
 <main>{@render children()}</main>
+<footer><a href="/status">Server status</a></footer>
 
 <style>
 	header,
-	main {
+	main,
+	footer {
 		max-width: 40rem;
 		margin-inline: auto;
 		padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
@@ -28,7 +30,13 @@
 		text-decoration: none;
 	}
 
-	main {
+	footer {
 		padding-bottom: calc(2rem + env(safe-area-inset-bottom));
+		text-align: center;
+	}
+
+	footer a {
+		color: var(--text-muted);
+		font-size: 0.875rem;
 	}
 </style>
