@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ApiError, deleteWeighIn, getWeight, type Weight } from '#lib/api.ts';
+	import { deleteWeighIn, errorMessage, getWeight, type Weight } from '#lib/api.ts';
 	import { formatChange, formatDate, formatKg } from '#lib/format.ts';
 	import GoalForm from '#lib/GoalForm.svelte';
 	import WeighInForm from '#lib/WeighInForm.svelte';
@@ -20,7 +20,7 @@
 			await action();
 			error = '';
 		} catch (problem) {
-			error = problem instanceof ApiError ? problem.message : 'Something went wrong.';
+			error = errorMessage(problem);
 		}
 	}
 

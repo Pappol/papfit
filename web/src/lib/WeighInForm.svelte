@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ApiError, saveWeighIn, type WeighIn } from '#lib/api.ts';
+	import { errorMessage, saveWeighIn, type WeighIn } from '#lib/api.ts';
 	import { formatDate, parseNumber, today } from '#lib/format.ts';
 
 	let { weighIns, onsaved }: { weighIns: WeighIn[]; onsaved: () => Promise<void> } = $props();
@@ -27,7 +27,7 @@
 			text = '';
 			await onsaved();
 		} catch (problem) {
-			error = problem instanceof ApiError ? problem.message : 'Something went wrong.';
+			error = errorMessage(problem);
 		} finally {
 			saving = false;
 		}

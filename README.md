@@ -3,8 +3,8 @@
 A self-hosted tracker for diet, weight and exercise, made for one person and a Raspberry Pi. It is one
 small Rust server with a SQLite database and a web app that installs on the phone's Home Screen.
 
-Papfit is at an early stage. So far it tracks weight, with a smoothed trend, a goal and milestones.
-Reminders come next, followed by diet, training and reviews by an AI model.
+Papfit is at an early stage. So far it tracks weight, with a smoothed trend, a goal, milestones
+and reminders to weigh in. Diet comes next, followed by training and reviews by an AI model.
 
 > [!WARNING]
 > Papfit has no login. Run it on a private network such as [Tailscale](https://tailscale.com), and never
@@ -41,10 +41,10 @@ The API description is at `/api/openapi.json`. `cargo run -- --help` lists the o
 
 ## Release
 
-1. Set the new version in `Cargo.toml`, run `cargo check` to update `Cargo.lock`, and merge that.
-2. Tag the merged commit with the same version, such as `v0.2.0`, and push the tag.
-
-GitHub Actions then tests it and publishes an arm64 image to `ghcr.io/pappol/papfit`.
+Set the new version in `Cargo.toml`, run `cargo check` to update `Cargo.lock`, and merge that to `main`.
+GitHub Actions then tests it, publishes an arm64 image to `ghcr.io/pappol/papfit`, and creates the tag
+and the GitHub release. Don't create the release by hand, because an existing tag stops the image from
+being published.
 
 ## Licence
 

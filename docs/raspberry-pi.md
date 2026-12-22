@@ -21,13 +21,23 @@ your home network reach a port that is meant only for the Pi.
 ```sh
 git clone https://github.com/Pappol/papfit.git
 cd papfit
-cp .env.example .env              # check the version and your user ID
+cp .env.example .env              # check that the user ID matches the output of `id`
 mkdir data
+
+# Choose the newest published version. The last line shows it.
+version=$(curl -fsSL https://api.github.com/repos/Pappol/papfit/releases/latest \
+  | sed -n 's/.*"tag_name": "v\([^"]*\)".*/\1/p')
+sed -i "s/^PAPFIT_VERSION=.*/PAPFIT_VERSION=$version/" .env
+grep PAPFIT_VERSION .env
+
 docker compose up --detach --wait
 curl http://127.0.0.1:8080/api/v1/health
 ```
 
-While the GitHub repository or its package is private, Docker first needs a
+A `not found` error means that this version has no image. Set `PAPFIT_VERSION` in `.env` to one from the
+[releases page](https://github.com/Pappol/papfit/releases).
+
+While the image is private, Docker first needs a
 [personal access token](https://github.com/settings/tokens) with the `read:packages` scope:
 `docker login ghcr.io -u YOUR_GITHUB_NAME`.
 
@@ -46,6 +56,10 @@ Every device in your Tailscale network can open that address and change your dat
 `tailscale funnel`, which would open it to everyone.
 
 On the iPhone, open the address in Safari, tap **Share**, then **Add to Home Screen**.
+
+For reminders, open Papfit from its new icon, go to **Notifications** at the bottom of the page, tap
+**Turn on** and then **Send a test**. The Pi sends notifications through Apple, so they arrive even when
+Tailscale is off on the phone. Opening Papfit still needs Tailscale.
 
 ## 4. Copy the backups to another device
 

@@ -5,7 +5,7 @@ use clap::{Args, Parser, Subcommand};
 use papfit::{
     AppState,
     backup::{self, Kind},
-    db,
+    db, push, reminders,
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -95,7 +95,9 @@ async fn serve(config: Config) -> Result<()> {
     let backup_dir = config.backup_dir();
     let pool = db::open(&config.database()).await?;
     db::migrate(&pool, &db::MIGRATOR, &backup_dir).await?;
+    push::ensure_key(&pool).await?;
 
+    tokio::spawn(reminders::run(pool.clone()));
     tokio::spawn(backup::run_daily(pool.clone(), backup_dir.clone()));
 
     let listener = TcpListener::bind(config.listen)
