@@ -1,6 +1,13 @@
 <script lang="ts">
 	import '../app.css';
+	import { page } from '$app/state';
 	import { refreshDevice } from '#lib/push.ts';
+
+	const PAGES = [
+		{ path: '/', name: 'Today' },
+		{ path: '/plan', name: 'Meal plan' },
+		{ path: '/weight', name: 'Weight' }
+	];
 
 	let { children } = $props();
 
@@ -14,7 +21,12 @@
 </script>
 
 <header>
-	<a href="/">Papfit</a>
+	<strong>Papfit</strong>
+	<nav>
+		{#each PAGES as { path, name } (path)}
+			<a href={path} aria-current={page.url.pathname === path ? 'page' : undefined}>{name}</a>
+		{/each}
+	</nav>
 </header>
 {#if notificationsLost}
 	<p class="notice" role="status">
@@ -42,11 +54,29 @@
 		padding-top: calc(1rem + env(safe-area-inset-top));
 	}
 
-	header a {
+	header strong {
 		color: var(--accent);
 		font-size: 1.25rem;
-		font-weight: 700;
+	}
+
+	nav {
+		display: flex;
+		gap: 1.5rem;
+		border-bottom: 1px solid var(--border);
+	}
+
+	nav a {
+		min-height: 2.75rem;
+		border-bottom: 2px solid transparent;
+		color: var(--text-muted);
+		line-height: 2.75rem;
 		text-decoration: none;
+	}
+
+	nav a[aria-current] {
+		border-color: var(--accent);
+		color: var(--text);
+		font-weight: 600;
 	}
 
 	footer {

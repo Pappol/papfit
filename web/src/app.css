@@ -47,7 +47,8 @@ label {
 	font-size: 0.875rem;
 }
 
-input {
+input,
+select {
 	box-sizing: border-box;
 	width: 100%;
 	min-width: 0;
@@ -73,6 +74,14 @@ button.primary {
 	color: var(--surface);
 	font: inherit;
 	font-weight: 600;
+}
+
+button.link {
+	min-height: 2.75rem;
+	border: 0;
+	background: none;
+	color: var(--accent);
+	font: inherit;
 }
 
 button:disabled {

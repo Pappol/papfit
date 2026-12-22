@@ -95,7 +95,7 @@
 
 {#each notifications?.reminders ?? [] as reminder (reminder.kind)}
 	<section>
-		<h2>Weigh-in</h2>
+		<h2>{reminder.kind === 'weigh_in' ? 'Weigh-in' : 'Meals'}</h2>
 		<ReminderForm {reminder} />
 	</section>
 {/each}

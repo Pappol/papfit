@@ -1,49 +1,78 @@
 <script lang="ts">
-	import { deleteWeighIn, errorMessage, getWeight, type Weight } from '#lib/api.ts';
-	import { formatChange, formatDate, formatKg } from '#lib/format.ts';
-	import GoalForm from '#lib/GoalForm.svelte';
-	import WeighInForm from '#lib/WeighInForm.svelte';
-	import WeightChart from '#lib/WeightChart.svelte';
+	import {
+		deleteExtra,
+		errorMessage,
+		getDay,
+		logMeal,
+		type Day,
+		type DayMeal,
+		type Extra,
+		type MealStatus
+	} from '#lib/api.ts';
+	import ExtraForm from '#lib/ExtraForm.svelte';
+	import { addDays, formatDay, formatKcal, MEAL_NAMES, today } from '#lib/format.ts';
 
-	let weight = $state.raw<Weight>();
+	let day = $state(today());
+	/** The day of the last visit, to notice when a new one has started. */
+	let lastToday = today();
+	let data = $state.raw<Day>();
+	let busy = $state(false);
 	let error = $state('');
-	let editingGoal = $state(false);
 
-	const latest = $derived(weight?.weigh_ins.at(-1));
-	const first = $derived(weight?.weigh_ins[0]);
-	const history = $derived(weight?.weigh_ins.toReversed() ?? []);
-	const nextMilestone = $derived(weight?.milestones.find((m) => !m.reached_on));
-	const reached = $derived(weight?.milestones.filter((m) => m.reached_on).toReversed() ?? []);
+	const left = $derived(data?.target_kcal == null ? null : data.target_kcal - data.eaten_kcal);
+	const title = $derived(
+		day === today() ? 'Today' : formatDay(day, { weekday: 'long', day: 'numeric', month: 'long' })
+	);
 
 	async function run(action: () => Promise<void>) {
+		busy = true;
 		try {
 			await action();
 			error = '';
 		} catch (problem) {
 			error = errorMessage(problem);
+		} finally {
+			busy = false;
 		}
 	}
 
-	const load = () =>
-		run(async () => {
-			weight = await getWeight();
-		});
-
-	const remove = (day: string) =>
-		run(async () => {
-			if (!confirm(`Delete the weight for ${formatDate(day)}?`)) return;
-			await deleteWeighIn(day);
-			weight = await getWeight();
-		});
-
-	async function goalSaved() {
-		await load();
-		editingGoal = false;
+	async function refresh() {
+		const requested = day;
+		const result = await getDay(requested);
+		// A slow answer must not replace the day that was opened after it.
+		if (requested === day) data = result;
 	}
+
+	const load = () => run(refresh);
+
+	function show(newDay: string) {
+		day = newDay;
+		data = undefined;
+		load();
+	}
+
+	/** Pressing the active button again clears it. */
+	const toggle = (meal: DayMeal, status: MealStatus) =>
+		run(async () => {
+			await logMeal(day, meal.meal, meal.status === status ? null : status);
+			await refresh();
+		});
+
+	const remove = (extra: Extra) =>
+		run(async () => {
+			await deleteExtra(extra.id);
+			await refresh();
+		});
 
 	// iOS keeps a Home Screen app in memory, so refresh when it comes back into view.
 	function refreshWhenVisible() {
-		if (document.visibilityState === 'visible') load();
+		if (document.visibilityState !== 'visible') return;
+		if (lastToday !== today()) {
+			lastToday = today();
+			show(lastToday);
+		} else {
+			load();
+		}
 	}
 
 	load();
@@ -51,9 +80,20 @@
 
 <svelte:document onvisibilitychange={refreshWhenVisible} />
 
-<svelte:head><title>Weight · Papfit</title></svelte:head>
+<svelte:head><title>{title} · Papfit</title></svelte:head>
 
-<h1>Weight</h1>
+<div class="day">
+	<button class="link" aria-label="Previous day" onclick={() => show(addDays(day, -1))}>‹</button>
+	<h1>{title}</h1>
+	<button
+		class="link"
+		aria-label="Next day"
+		disabled={day >= today()}
+		onclick={() => show(addDays(day, 1))}
+	>
+		›
+	</button>
+</div>
 
 {#if error}
 	<section role="alert">
@@ -62,196 +102,152 @@
 	</section>
 {/if}
 
-{#if weight}
-	{#if latest && first}
+{#if data}
+	{#if data.target_kcal === null || left === null}
 		<section>
-			<p class="hero">{formatKg(latest.trend_kg)} <small>kg</small></p>
-			<p class="muted">Your trend, which smooths out daily changes in body water.</p>
-			<dl>
-				<div>
-					<dt>Since {formatDate(first.day)}</dt>
-					<dd>{formatChange(latest.trend_kg - first.trend_kg)} kg</dd>
-				</div>
-				<div>
-					<dt>Per week</dt>
-					<dd>
-						{weight.weekly_change_kg === null
-							? 'After two weeks'
-							: `${formatChange(weight.weekly_change_kg)} kg`}
-					</dd>
-				</div>
-				{#if weight.goal_forecast}
-					<div>
-						<dt>Goal at this pace</dt>
-						<dd>{formatDate(weight.goal_forecast)}</dd>
-					</div>
-				{/if}
-			</dl>
+			<p>There is no meal plan for this day.</p>
+			<a href="/plan">Go to the meal plan</a>
+		</section>
+	{:else}
+		<section>
+			<p class="hero">{formatKcal(Math.abs(left))}</p>
+			<p class="muted">{left >= 0 ? 'left' : 'over the plan'}</p>
+			<progress max={data.target_kcal} value={data.eaten_kcal} aria-label="Calories eaten"
+			></progress>
+			<p class="muted">{formatKcal(data.eaten_kcal)} eaten of {formatKcal(data.target_kcal)}</p>
 		</section>
 	{/if}
 
-	<section>
-		<h2>Add a weight</h2>
-		<WeighInForm weighIns={weight.weigh_ins} onsaved={load} />
-	</section>
-
-	{#if weight.weigh_ins.length > 1}
-		<section>
-			<h2>Trend</h2>
-			<WeightChart weighIns={weight.weigh_ins} targetKg={weight.goal?.target_kg ?? null} />
-		</section>
-	{/if}
-
-	<section>
-		<h2>Goal</h2>
-		{#if weight.goal && !editingGoal}
+	{#each data.meals as meal (meal.meal)}
+		<section class={{ skipped: meal.status === 'skipped' }}>
 			<div class="row">
-				<span>{formatKg(weight.goal.target_kg)} kg</span>
-				<button onclick={() => (editingGoal = true)}>Change</button>
+				<h2>{MEAL_NAMES[meal.meal]}</h2>
+				<span class="muted">{formatKcal(meal.kcal)}</span>
 			</div>
-		{:else}
-			<GoalForm goal={weight.goal} onsaved={goalSaved} />
-		{/if}
-	</section>
-
-	{#if weight.milestones.length > 0}
-		<section>
-			<h2>Milestones</h2>
-			{#if nextMilestone && latest}
-				<p>
-					Next: <strong>{formatKg(nextMilestone.lost_kg)} kg lost</strong>{nextMilestone.is_goal
-						? ', your goal'
-						: ''}. {formatKg(latest.trend_kg - nextMilestone.kg)} kg to go.
-				</p>
-			{/if}
-			<ul>
-				{#each reached as milestone (milestone.kg)}
-					<li>
-						<span>
-							✓ {formatKg(milestone.lost_kg)} kg lost{milestone.is_goal ? ', your goal' : ''}
-						</span>
-						<span class="muted">{formatDate(milestone.reached_on!)}</span>
-					</li>
+			<p class="name">{meal.name}</p>
+			<ul class="muted">
+				{#each meal.items as item, i (i)}
+					<li>{item.food}, {item.amount}</li>
 				{/each}
 			</ul>
+			<div class="choice">
+				<button
+					aria-pressed={meal.status === 'eaten'}
+					disabled={busy}
+					onclick={() => toggle(meal, 'eaten')}
+				>
+					{meal.status === 'eaten' ? '✓ Eaten' : 'Eaten'}
+				</button>
+				<button
+					aria-pressed={meal.status === 'skipped'}
+					disabled={busy}
+					onclick={() => toggle(meal, 'skipped')}
+				>
+					Skipped
+				</button>
+			</div>
 		</section>
-	{/if}
+	{/each}
 
-	{#if history.length > 0}
-		<section>
-			<details>
-				<summary>All weights</summary>
-				<table>
-					<thead>
-						<tr><th>Date</th><th>Scale</th><th>Trend</th><th></th></tr>
-					</thead>
-					<tbody>
-						{#each history as entry (entry.day)}
-							<tr>
-								<td>{formatDate(entry.day)}</td>
-								<td>{formatKg(entry.kg)}</td>
-								<td>{formatKg(entry.trend_kg)}</td>
-								<td>
-									<button
-										aria-label="Delete {formatDate(entry.day)}"
-										onclick={() => remove(entry.day)}
-									>
-										Delete
-									</button>
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</details>
-		</section>
-	{/if}
+	<section>
+		<h2>Extras</h2>
+		{#each data.extras as extra (extra.id)}
+			<div class="row">
+				<span>{extra.name ?? 'Extra'}, {formatKcal(extra.kcal)}</span>
+				<button
+					class="link"
+					aria-label="Delete {extra.name ?? 'extra'}, {formatKcal(extra.kcal)}"
+					disabled={busy}
+					onclick={() => remove(extra)}
+				>
+					Delete
+				</button>
+			</div>
+		{/each}
+		<p class="muted hint">
+			Add anything you ate or drank outside the plan. A rough number is fine.
+		</p>
+		<ExtraForm {day} onsaved={load} />
+	</section>
 {:else if !error}
 	<p class="muted">Loading…</p>
 {/if}
 
 <style>
+	.day,
+	.row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+	}
+
+	.day button {
+		min-width: 2.75rem;
+		font-size: 1.75rem;
+	}
+
 	.hero {
 		margin: 0;
-		font-size: 3rem;
+		font-size: 2.5rem;
 		font-weight: 700;
 		line-height: 1.1;
 	}
 
-	.hero small {
-		font-size: 1.25rem;
-		font-weight: 400;
+	section .muted {
+		margin-block: 0;
 	}
 
-	dl {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.75rem 2rem;
+	.muted.hint {
+		margin-bottom: 0.75rem;
+	}
+
+	progress {
+		width: 100%;
+		height: 0.5rem;
+		margin-block: 0.75rem;
+		accent-color: var(--accent);
+	}
+
+	h2,
+	.name {
 		margin: 0;
-	}
-
-	dt {
-		color: var(--text-muted);
-		font-size: 0.875rem;
-	}
-
-	dd {
-		margin: 0;
-		font-weight: 600;
-	}
-
-	.row,
-	li {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
 	}
 
 	ul {
-		margin: 0;
-		padding: 0;
-		list-style: none;
+		padding-left: 1.25rem;
+		font-size: 0.875rem;
 	}
 
-	li {
-		padding-block: 0.375rem;
+	.skipped .name,
+	.skipped ul {
+		text-decoration: line-through;
 	}
 
-	.row button,
-	td button {
+	.choice {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.75rem;
+		margin-top: 0.75rem;
+	}
+
+	.choice button {
 		min-height: 2.75rem;
-		border: 0;
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
 		background: none;
-		color: var(--accent);
+		color: var(--text);
 		font: inherit;
 	}
 
-	summary {
-		min-height: 2.75rem;
+	.choice button[aria-pressed='true'] {
+		border-color: var(--accent);
+		background: var(--accent);
+		color: var(--surface);
 		font-weight: 600;
-		line-height: 2.75rem;
 	}
 
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		font-variant-numeric: tabular-nums;
-	}
-
-	th,
-	td {
-		border-top: 1px solid var(--border);
-		text-align: right;
-	}
-
-	th {
-		padding-block: 0.5rem;
-		color: var(--text-muted);
-		font-weight: 400;
-	}
-
-	th:first-child,
-	td:first-child {
-		text-align: left;
+	a {
+		color: var(--accent);
 	}
 </style>

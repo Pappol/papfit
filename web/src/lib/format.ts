@@ -1,9 +1,23 @@
+import type { MealKind } from '#lib/api.ts';
+
 const LOCALE = 'en-GB';
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const MEAL_NAMES: Record<MealKind, string> = {
+	breakfast: 'Breakfast',
+	morning_snack: 'Morning snack',
+	lunch: 'Lunch',
+	afternoon_snack: 'Afternoon snack',
+	dinner: 'Dinner'
+};
 
 /** Days since 1970, for a day written as 2026-12-31. */
 export function dayNumber(day: string): number {
 	return Date.parse(`${day}T00:00:00Z`) / DAY_MS;
+}
+
+export function addDays(day: string, days: number): string {
+	return new Date((dayNumber(day) + days) * DAY_MS).toISOString().slice(0, 10);
 }
 
 export function today(): string {
@@ -20,6 +34,8 @@ export const formatDate = (day: string | number) => formatDay(day, { dateStyle: 
 
 export const formatKg = (kg: number) =>
 	kg.toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+export const formatKcal = (kcal: number) => `${Math.round(kcal).toLocaleString(LOCALE)} kcal`;
 
 /** A change with its sign, using a real minus and no sign for zero. */
 export const formatChange = (kg: number) =>

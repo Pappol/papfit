@@ -3,6 +3,18 @@
 
 	let { reminder }: { reminder: Reminder } = $props();
 
+	const TEXTS = {
+		log_meals: {
+			label: 'Remind me to log my meals',
+			skipped: 'Skipped if every planned meal is already ticked off or skipped.'
+		},
+		weigh_in: {
+			label: 'Remind me to weigh in',
+			skipped: 'Skipped if you already entered your weight that day.'
+		}
+	};
+	const texts = $derived(TEXTS[reminder.kind]);
+
 	const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 	// The form starts from the saved schedule, and then belongs to the user.
@@ -35,7 +47,7 @@
 <form onsubmit={submit} oninput={() => (saved = false)}>
 	<label class="check">
 		<input type="checkbox" bind:checked={schedule.enabled} />
-		Remind me to weigh in
+		{texts.label}
 	</label>
 	{#if schedule.enabled}
 		<fieldset>
@@ -51,7 +63,7 @@
 			Time
 			<input type="time" required bind:value={schedule.time} />
 		</label>
-		<p class="muted">Skipped if you already entered your weight that day.</p>
+		<p class="muted">{texts.skipped}</p>
 	{/if}
 	<button class="primary" disabled={saving}>Save</button>
 	{#if error}
