@@ -1,33 +1,43 @@
 name: Release
 
+# Every merge to main is tested. When it also changes the version in Cargo.toml, the image for the
+# Raspberry Pi and a GitHub release are published for that version.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      is_new: ${{ steps.version.outputs.is_new }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          tag=$(git ls-remote --tags origin "refs/tags/v$version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "is_new=$([ -z "$tag" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
   ci:
     uses: ./.github/workflows/ci.yml
 
   publish:
-    needs: ci
+    needs: [version, ci]
+    if: needs.version.outputs.is_new == 'true'
     runs-on: ubuntu-24.04-arm
     permissions:
-      contents: read
+      contents: write
       packages: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - name: Check that the tag matches the version in Cargo.toml
-        id: version
-        run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          [ "v$version" = "$GITHUB_REF_NAME" ] || {
-            echo "::error::Cargo.toml says $version, but the tag is $GITHUB_REF_NAME"
-            exit 1
-          }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with:
@@ -39,11 +49,16 @@ jobs:
           context: .
           push: true
           tags: |
-            ghcr.io/pappol/papfit:${{ steps.version.outputs.version }}
+            ghcr.io/pappol/papfit:${{ env.VERSION }}
             ghcr.io/pappol/papfit:sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+            org.opencontainers.image.version=${{ env.VERSION }}
             org.opencontainers.image.licenses=MIT
           cache-from: type=gha
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Papfit $VERSION" --generate-notes

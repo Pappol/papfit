@@ -41,10 +41,10 @@ The API description is at `/api/openapi.json`. `cargo run -- --help` lists the o
 
 ## Release
 
-1. Set the new version in `Cargo.toml`, run `cargo check` to update `Cargo.lock`, and merge that.
-2. Tag the merged commit with the same version, such as `v0.2.0`, and push the tag.
-
-GitHub Actions then tests it and publishes an arm64 image to `ghcr.io/pappol/papfit`.
+Set the new version in `Cargo.toml`, run `cargo check` to update `Cargo.lock`, and merge that to `main`.
+GitHub Actions then tests it, publishes an arm64 image to `ghcr.io/pappol/papfit`, and creates the tag
+and the GitHub release. Don't create the release by hand, because an existing tag stops the image from
+being published.
 
 ## Licence
 
