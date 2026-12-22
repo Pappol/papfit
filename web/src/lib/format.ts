@@ -1,0 +1,32 @@
+const LOCALE = 'en-GB';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Days since 1970, for a day written as 2026-12-31. */
+export function dayNumber(day: string): number {
+	return Date.parse(`${day}T00:00:00Z`) / DAY_MS;
+}
+
+export function today(): string {
+	const now = new Date();
+	return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+
+export function formatDay(day: string | number, options: Intl.DateTimeFormatOptions): string {
+	const time = (typeof day === 'string' ? dayNumber(day) : day) * DAY_MS;
+	return new Date(time).toLocaleDateString(LOCALE, { ...options, timeZone: 'UTC' });
+}
+
+export const formatDate = (day: string | number) => formatDay(day, { dateStyle: 'medium' });
+
+export const formatKg = (kg: number) =>
+	kg.toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** A change with its sign, using a real minus and no sign for zero. */
+export const formatChange = (kg: number) =>
+	`${kg >= 0.05 ? '+' : kg <= -0.05 ? '−' : ''}${formatKg(Math.abs(kg))}`;
+
+/** Reads a number typed with a decimal point or, as on Italian keyboards, a comma. */
+export function parseNumber(text: string): number | null {
+	const normalised = text.trim().replace(',', '.');
+	return /^\d+(\.\d+)?$/.test(normalised) ? Number(normalised) : null;
+}
