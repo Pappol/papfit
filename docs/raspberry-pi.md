@@ -98,15 +98,35 @@ own user names:
 Then run `launchctl load ~/Library/LaunchAgents/papfit.backups.plist`. If the Mac is asleep at noon,
 the copy runs when it wakes up.
 
-## Update
+## 5. Turn on automatic updates
+
+```sh
+deploy/install-auto-update.sh
+```
+
+Every 10 minutes the Pi looks for a new release. If there is one, it backs up the database, installs the
+release and restarts Papfit. If the new version doesn't start, it goes back to the previous version and
+restores that backup, and then waits for the next release.
+
+The Pi asks GitHub, so nothing on the Pi is opened to the internet. It also means that whoever can merge
+to `main` on GitHub decides what runs on your Pi, so protect your GitHub account with two-factor
+authentication.
+
+```sh
+journalctl -u papfit-update                     # see past updates
+sudo systemctl start papfit-update              # look for a release now
+sudo systemctl disable --now papfit-update.timer  # turn automatic updates off
+```
+
+To install a certain version by hand, for example one that failed before:
 
 ```sh
 git pull
-deploy/update.sh 0.2.0
+deploy/update.sh 0.4.0
 ```
 
-The script downloads the new version, backs up the database and restarts Papfit. If the new version
-doesn't start, it goes back to the previous version and restores that backup.
+With automatic updates on, going back to an older version lasts only until the next check. Turn them off
+first.
 
 ## Restore a backup
 
