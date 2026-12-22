@@ -1,0 +1,10 @@
+*
+!Cargo.toml
+!Cargo.lock
+!build.rs
+!src
+!migrations
+!web
+web/node_modules
+web/build
+web/.svelte-kit

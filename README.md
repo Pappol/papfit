@@ -1,2 +1,51 @@
-# papfit
-Self-hosted diet, weight and exercise tracker for a Raspberry Pi
+# Papfit
+
+A self-hosted tracker for diet, weight and exercise, made for one person and a Raspberry Pi. It is one
+small Rust server with a SQLite database and a web app that installs on the phone's Home Screen.
+
+Papfit is at an early stage. So far it has the foundation: the server, an empty web app, backups and
+releases. Weight tracking comes next, followed by diet, training and reviews by an AI model.
+
+> [!WARNING]
+> Papfit has no login. Run it on a private network such as [Tailscale](https://tailscale.com), and never
+> make it public, for example with Tailscale Funnel or a router port forward.
+
+## Install
+
+Follow [Set up Papfit on a Raspberry Pi](docs/raspberry-pi.md).
+
+## Develop
+
+You need [Rust](https://rustup.rs) and Node.js 22.17 or later.
+
+```sh
+cargo run -- serve               # API on http://127.0.0.1:8080, data in ./data
+cd web && npm ci && npm run dev  # web app on http://localhost:5173, using that API
+```
+
+Before you commit:
+
+```sh
+cargo fmt && cargo clippy --all-targets && cargo test
+cd web && npm run format && npm run check
+```
+
+The API description is at `/api/openapi.json`. `cargo run -- --help` lists the other commands.
+
+| Path | Contents |
+|---|---|
+| `src/` | Server: API, database and backups |
+| `migrations/` | Database changes, applied when the server starts |
+| `web/` | Web app, built with SvelteKit and embedded in the server |
+| `deploy/` | Update script for the Raspberry Pi |
+
+## Release
+
+1. Set the new version in `Cargo.toml`, run `cargo check` to update `Cargo.lock`, and merge that.
+2. Tag the merged commit with the same version, such as `v0.2.0`, and push the tag.
+
+GitHub Actions then tests it and publishes an arm64 image to `ghcr.io/pappol/papfit`.
+
+## Licence
+
+[MIT](LICENSE)

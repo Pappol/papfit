@@ -1,0 +1,27 @@
+services:
+  papfit:
+    image: ghcr.io/pappol/papfit:${PAPFIT_VERSION:?set it in .env}
+    user: ${PAPFIT_UID:-1000}:${PAPFIT_GID:-1000}
+    restart: unless-stopped
+    ports:
+      # Papfit has no login. Only this computer may connect, and Tailscale passes requests on.
+      - 127.0.0.1:8080:8080
+    volumes:
+      - type: bind
+        source: ./data
+        target: /data
+        bind:
+          # Docker would create a missing folder as root, and Papfit could not write to it.
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "3"
