@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ApiError, saveGoal, type Goal } from '#lib/api.ts';
+	import { errorMessage, saveGoal, type Goal } from '#lib/api.ts';
 	import { parseNumber } from '#lib/format.ts';
 
 	let { goal, onsaved }: { goal: Goal | null; onsaved: () => Promise<void> } = $props();
@@ -26,7 +26,7 @@
 			await saveGoal({ height_cm, target_kg });
 			await onsaved();
 		} catch (problem) {
-			error = problem instanceof ApiError ? problem.message : 'Something went wrong.';
+			error = errorMessage(problem);
 		} finally {
 			saving = false;
 		}

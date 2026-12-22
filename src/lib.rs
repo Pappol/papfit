@@ -3,6 +3,8 @@ pub mod backup;
 pub mod db;
 mod error;
 mod origin;
+pub mod push;
+pub mod reminders;
 pub mod web;
 mod weight;
 

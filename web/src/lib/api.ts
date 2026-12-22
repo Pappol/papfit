@@ -24,6 +24,26 @@ export type Weight = {
 	milestones: Milestone[];
 };
 
+export type Schedule = {
+	enabled: boolean;
+	/** Local time, such as 07:30. */
+	time: string;
+	/** Monday is 1 and Sunday is 7. */
+	weekdays: number[];
+};
+
+export type Reminder = Schedule & { kind: 'weigh_in' };
+
+export type Notifications = { public_key: string; reminders: Reminder[] };
+
+export type Device = {
+	endpoint: string;
+	p256dh: string;
+	auth: string;
+	app_url: string;
+	timezone: string;
+};
+
 /** An error whose message can be shown to the user. */
 export class ApiError extends Error {}
 
@@ -70,4 +90,28 @@ export async function deleteWeighIn(day: string) {
 
 export async function saveGoal(goal: Goal) {
 	await send('PUT', '/goal', goal);
+}
+
+export async function getNotifications(): Promise<Notifications> {
+	return (await send('GET', '/notifications')).json();
+}
+
+export async function saveDevice(device: Device) {
+	await send('PUT', '/notifications/device', device);
+}
+
+export async function deleteDevice(endpoint: string) {
+	await send('DELETE', '/notifications/device', { endpoint });
+}
+
+export async function sendTestNotification(endpoint: string) {
+	await send('POST', '/notifications/test', { endpoint });
+}
+
+export async function saveReminder(kind: Reminder['kind'], schedule: Schedule) {
+	await send('PUT', `/notifications/reminders/${kind}`, schedule);
+}
+
+export function errorMessage(problem: unknown): string {
+	return problem instanceof ApiError ? problem.message : 'Something went wrong.';
 }

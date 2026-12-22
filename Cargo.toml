@@ -1,6 +1,6 @@
 [package]
 name = "papfit"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.94"
 license = "MIT"
@@ -11,22 +11,25 @@ publish = false
 [dependencies]
 anyhow = "1"
 axum = "0.8"
+base64 = "0.23"
 clap = { version = "4", features = ["derive", "env"] }
-jiff = { version = "1", features = ["serde"] }
+jiff = { version = "1", features = ["serde", "tzdb-bundle-always"] }
 mime_guess = "2"
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 rust-embed = "8"
 serde = { version = "1", features = ["derive"] }
-sqlx = { version = "0.9", default-features = false, features = ["macros", "migrate", "runtime-tokio", "sqlite"] }
+serde_json = "1"
+sqlx = { version = "0.9", default-features = false, features = ["json", "macros", "migrate", "runtime-tokio", "sqlite"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "time", "fs", "io-util"] }
 tower-http = { version = "0.7", features = ["trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 utoipa = "6"
 utoipa-axum = "0.3"
+web-push-native = "0.6"
 
 [dev-dependencies]
 http-body-util = "0.1"
-serde_json = "1"
 tempfile = "3"
 tower = { version = "0.5", features = ["util"] }
 

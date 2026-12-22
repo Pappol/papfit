@@ -1,60 +1,11 @@
-use axum::{
-    body::Body,
-    http::{Request, StatusCode},
-};
-use http_body_util::BodyExt;
-use papfit::{AppState, app, db};
+mod common;
+
+use axum::http::StatusCode;
+use common::Client;
 use serde_json::{Value, json};
-use tempfile::TempDir;
-use tower::ServiceExt;
 
-struct Client {
-    state: AppState,
-    _dir: TempDir,
-}
-
-impl Client {
-    async fn new() -> Self {
-        let dir = TempDir::new().unwrap();
-        let backup_dir = dir.path().join("backups");
-        let pool = db::open(&dir.path().join("papfit.db")).await.unwrap();
-        db::migrate(&pool, &db::MIGRATOR, &backup_dir)
-            .await
-            .unwrap();
-        Self {
-            state: AppState { pool, backup_dir },
-            _dir: dir,
-        }
-    }
-
-    async fn send(
-        &self,
-        method: &str,
-        path: &str,
-        headers: &[(&str, &str)],
-        body: Value,
-    ) -> (StatusCode, Value) {
-        let mut request = Request::builder()
-            .method(method)
-            .uri(format!("/api/v1{path}"))
-            .header("content-type", "application/json");
-        for (name, value) in headers {
-            request = request.header(*name, *value);
-        }
-        let request = request.body(Body::from(body.to_string())).unwrap();
-        let response = app(self.state.clone()).oneshot(request).await.unwrap();
-        let status = response.status();
-        let body = response.into_body().collect().await.unwrap().to_bytes();
-        (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
-    }
-
-    async fn put(&self, path: &str, body: Value) -> (StatusCode, Value) {
-        self.send("PUT", path, &[], body).await
-    }
-
-    async fn weight(&self) -> Value {
-        self.send("GET", "/weight", &[], Value::Null).await.1
-    }
+async fn weight(client: &Client) -> Value {
+    client.send("GET", "/weight", &[], Value::Null).await.1
 }
 
 #[tokio::test]
@@ -71,7 +22,7 @@ async fn a_day_has_one_weight_which_can_be_corrected_and_removed() {
         assert_eq!(status, StatusCode::NO_CONTENT);
     }
     assert_eq!(
-        client.weight().await["weigh_ins"],
+        weight(&client).await["weigh_ins"],
         json!([
             { "day": "2026-01-01", "kg": 100.0, "trend_kg": 100.0 },
             { "day": "2026-01-02", "kg": 90.0, "trend_kg": 99.0 },
@@ -83,7 +34,7 @@ async fn a_day_has_one_weight_which_can_be_corrected_and_removed() {
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(
-        client.weight().await["weigh_ins"].as_array().unwrap().len(),
+        weight(&client).await["weigh_ins"].as_array().unwrap().len(),
         1
     );
 }
@@ -102,7 +53,7 @@ async fn weights_must_be_plausible() {
     }
     let (status, _) = client.put("/weight/yesterday", json!({ "kg": 80 })).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(client.weight().await["weigh_ins"], json!([]));
+    assert_eq!(weight(&client).await["weigh_ins"], json!([]));
 }
 
 #[tokio::test]
@@ -120,7 +71,7 @@ async fn an_underweight_goal_is_refused() {
     let goal = json!({ "height_cm": 200.0, "target_kg": 74.0 });
     let (status, _) = client.put("/goal", goal.clone()).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    assert_eq!(client.weight().await["goal"], goal);
+    assert_eq!(weight(&client).await["goal"], goal);
 }
 
 #[tokio::test]

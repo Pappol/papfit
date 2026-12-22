@@ -47,6 +47,10 @@ Every device in your Tailscale network can open that address and change your dat
 
 On the iPhone, open the address in Safari, tap **Share**, then **Add to Home Screen**.
 
+For reminders, open Papfit from its new icon, go to **Notifications** at the bottom of the page, tap
+**Turn on** and then **Send a test**. The Pi sends notifications through Apple, so they arrive even when
+Tailscale is off on the phone. Opening Papfit still needs Tailscale.
+
 ## 4. Copy the backups to another device
 
 Papfit makes a backup every day in `data/backups` and keeps the last 14. They are on the same card as

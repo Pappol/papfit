@@ -9,7 +9,9 @@ use utoipa::ToSchema;
 pub enum ApiError {
     /// The request makes no sense. The message is shown to the user.
     Invalid(String),
-    Database(sqlx::Error),
+    /// A push service did not accept a notification.
+    Push(anyhow::Error),
+    Internal(anyhow::Error),
 }
 
 #[derive(Serialize, ToSchema)]
@@ -17,9 +19,9 @@ pub struct ErrorBody {
     error: String,
 }
 
-impl From<sqlx::Error> for ApiError {
-    fn from(error: sqlx::Error) -> Self {
-        Self::Database(error)
+impl<E: Into<anyhow::Error>> From<E> for ApiError {
+    fn from(error: E) -> Self {
+        Self::Internal(error.into())
     }
 }
 
@@ -27,9 +29,13 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, error) = match self {
             Self::Invalid(message) => (StatusCode::UNPROCESSABLE_ENTITY, message),
-            Self::Database(error) => {
-                tracing::error!("database error: {error}");
-                let message = "Papfit could not use its database.".into();
+            Self::Push(error) => {
+                tracing::error!("cannot send a notification: {error:#}");
+                (StatusCode::BAD_GATEWAY, format!("Not sent: {error:#}."))
+            }
+            Self::Internal(error) => {
+                tracing::error!("request failed: {error:#}");
+                let message = "Something went wrong on the server.".into();
                 (StatusCode::INTERNAL_SERVER_ERROR, message)
             }
         };
