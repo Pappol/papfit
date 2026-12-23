@@ -54,7 +54,34 @@
 </script>
 
 <section>
-	<h2>Attività</h2>
+	<div class="row">
+		<h2>Attività</h2>
+		<button
+			class="quiet"
+			aria-label={adding ? undefined : "Aggiungi un'attività"}
+			onclick={() => (adding = !adding)}
+		>
+			{adding ? 'Annulla' : 'Aggiungi'}
+		</button>
+	</div>
+	{#if adding}
+		<form onsubmit={submit}>
+			<label>
+				Attività
+				<select bind:value={sport}>
+					{#each Object.entries(SPORT_NAMES) as [value, name] (value)}
+						<option {value}>{name}</option>
+					{/each}
+				</select>
+			</label>
+			<label>
+				Minuti
+				<input type="text" inputmode="numeric" autocomplete="off" required bind:value={text} />
+			</label>
+			<button class="primary" disabled={busy}>Aggiungi</button>
+		</form>
+		{#if error}<p class="danger" role="alert">{error}</p>{/if}
+	{/if}
 	{#if training.planned}
 		<WorkoutRow
 			workout={training.planned}
@@ -66,7 +93,7 @@
 		<p class="prose">Giorno di riposo.</p>
 	{:else}
 		<p class="prose">Per questo giorno non c'è un piano attività.</p>
-		<p><a href="/training">Vai al piano attività</a></p>
+		<a class="action" href="/training">Vai al piano attività</a>
 	{/if}
 
 	{#if training.sessions.length}
@@ -96,32 +123,11 @@
 			</p>
 		{/if}
 	</div>
-
-	{#if adding}
-		<form onsubmit={submit}>
-			<label>
-				Attività
-				<select bind:value={sport}>
-					{#each Object.entries(SPORT_NAMES) as [value, name] (value)}
-						<option {value}>{name}</option>
-					{/each}
-				</select>
-			</label>
-			<label>
-				Minuti
-				<input type="text" inputmode="numeric" autocomplete="off" required bind:value={text} />
-			</label>
-			<button class="primary" disabled={busy}>Aggiungi</button>
-		</form>
-		{#if error}<p class="danger" role="alert">{error}</p>{/if}
-	{:else}
-		<button class="quiet" onclick={() => (adding = true)}>Aggiungi un'attività</button>
-	{/if}
 </section>
 
 <style>
 	h2 {
-		margin-bottom: 0.25rem;
+		margin: 0;
 	}
 
 	ul {
@@ -149,10 +155,10 @@
 		grid-template-columns: 1fr 5.5rem auto;
 		align-items: end;
 		gap: 0.75rem;
-		margin-top: 0.75rem;
+		margin-block: 0.25rem 1rem;
 	}
 
 	form + p {
-		margin: 0.75rem 0 0;
+		margin-bottom: 1rem;
 	}
 </style>

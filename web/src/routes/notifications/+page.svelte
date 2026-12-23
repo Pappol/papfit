@@ -5,6 +5,7 @@
 		sendTestNotification,
 		type Notifications
 	} from '#lib/api.ts';
+	import BackLink from '#lib/BackLink.svelte';
 	import { currentSubscription, support, turnOff, turnOn } from '#lib/push.ts';
 	import Problem from '#lib/Problem.svelte';
 	import ReminderForm from '#lib/ReminderForm.svelte';
@@ -59,6 +60,7 @@
 
 <div class="columns">
 	<section>
+		<BackLink href="/status" name="Impostazioni" />
 		<h1>Promemoria</h1>
 		<h2>Questo dispositivo</h2>
 		{#if supported === 'needs-home-screen'}
@@ -94,9 +96,7 @@
 
 	<div class="reminders">
 		{#each notifications?.reminders ?? [] as reminder (reminder.kind)}
-			<section>
-				<ReminderForm {reminder} />
-			</section>
+			<ReminderForm {reminder} />
 		{/each}
 	</div>
 </div>
@@ -121,11 +121,7 @@
 		margin-top: 0.5rem;
 	}
 
-	/* On a phone the two columns are one list, so the first reminder needs its line too. */
-	@media (max-width: 55.99rem) {
-		.reminders {
-			padding-top: 1.75rem;
-			border-top: 1px solid var(--border);
-		}
+	.reminders > :global(*) {
+		border-bottom: 1px solid var(--border);
 	}
 </style>

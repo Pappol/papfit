@@ -55,6 +55,7 @@
 		grid-template-columns: 1fr 5.5rem auto;
 		align-items: end;
 		gap: 0.75rem;
+		margin-top: 1rem;
 	}
 
 	p {

@@ -37,6 +37,8 @@
 	let deleted = $state.raw<Extra>();
 	/** Loaded once a visit, because buttons that move after a tap make the next tap miss. */
 	let quickExtras = $state.raw<QuickExtra[]>([]);
+	/** Whether the form for an extra is open. */
+	let addingExtra = $state(false);
 	const task = new Task();
 
 	/** Portions are rounded, so eating exactly the plan can end slightly above the target. */
@@ -72,6 +74,7 @@
 
 	function show(newDay: string) {
 		day = newDay;
+		addingExtra = false;
 		deleted = undefined;
 		task.clear();
 		load();
@@ -88,6 +91,11 @@
 			saved = true;
 			await refresh();
 		});
+	}
+
+	async function extraSaved() {
+		await load();
+		addingExtra = false;
 	}
 
 	const log = (meal: MealKind, status: MealStatus | null) =>
@@ -154,9 +162,9 @@
 						</p>
 					{/if}
 					<p class="prose">Per questo giorno non c'è un piano pasti.</p>
-					<p><a href="/plan">Vai al piano pasti</a></p>
+					<a class="action" href="/plan">Vai al piano pasti</a><br />
 					{#if day === today() && !source.isExample}
-						<p><a href="/status">Prova con dati di esempio</a></p>
+						<a class="action" href="/status/example">Prova con dati di esempio</a><br />
 					{/if}
 				{:else}
 					<p class="figure">
@@ -169,10 +177,6 @@
 					</p>
 					<DayBar {data} target={data.target_kcal} />
 				{/if}
-				<p class="links">
-					<a href="/report">Report settimanale</a>
-					<a href="/patterns">Abitudini</a>
-				</p>
 			</div>
 		{:else if !task.error}
 			<p class="muted">Caricamento…</p>
@@ -223,9 +227,7 @@
 						{/each}
 					</ul>
 				{:else}
-					<p class="prose">
-						Tutto quello che mangi o bevi fuori dal piano. Va bene anche una stima.
-					</p>
+					<p class="prose">Quello che mangi o bevi fuori dal piano, anche a stima.</p>
 				{/if}
 				<div role="status">
 					{#if deleted}
@@ -238,10 +240,14 @@
 						</p>
 					{/if}
 				</div>
-				{#if quickExtras.length}
-					<QuickExtras extras={quickExtras} busy={task.busy} onadd={add} />
-				{/if}
-				<ExtraForm {day} onsaved={load} />
+				<QuickExtras
+					extras={quickExtras}
+					busy={task.busy}
+					open={addingExtra}
+					onadd={add}
+					ontoggle={() => (addingExtra = !addingExtra)}
+				/>
+				{#if addingExtra}<ExtraForm {day} onsaved={extraSaved} />{/if}
 			</section>
 
 			{#if loaded}
@@ -262,15 +268,6 @@
 
 	.figure + .prose {
 		margin-top: 1rem;
-	}
-
-	.links {
-		display: flex;
-		gap: 1.5rem;
-		margin: 0.75rem 0 0;
-		color: var(--text-muted);
-		font-size: 0.875rem;
-		line-height: 2.75rem;
 	}
 
 	h2 {

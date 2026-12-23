@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { errorMessage, getAlternatives, type DayMeal, type PlannedMeal } from '#lib/api.ts';
 	import { formatKcal } from '#lib/format.ts';
 
@@ -6,11 +7,14 @@
 		day,
 		meal,
 		busy,
+		skip,
 		onswap
 	}: {
 		day: string;
 		meal: DayMeal;
 		busy: boolean;
+		/** The button that skips the meal, if it can be logged. */
+		skip: Snippet;
 		/** Without a name, the dish of the plan comes back. */
 		onswap: (name: string | null) => void;
 	} = $props();
@@ -62,6 +66,7 @@
 			Torna al piatto del piano
 		</button>
 	{/if}
+	{@render skip()}
 </div>
 {#if open}
 	{#if error}

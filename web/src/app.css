@@ -105,6 +105,141 @@ section > :last-child {
 	gap: 1rem;
 }
 
+/* A few numbers side by side, each under its name. */
+.stats {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(6.25rem, 1fr));
+	gap: 1rem 0.75rem;
+	max-width: 36rem;
+	margin: 0;
+}
+
+.stats dt {
+	color: var(--text-muted);
+	font-size: 0.875rem;
+}
+
+.stats dd {
+	margin: 0.125rem 0 0;
+	font-size: 1.0625rem;
+	font-weight: 500;
+}
+
+/* Read by screen readers. The open tab already shows the same word. */
+.unseen {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* Details that few visits need. */
+summary {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: 2.75rem;
+	font-weight: 500;
+	cursor: pointer;
+	list-style: none;
+	-webkit-tap-highlight-color: transparent;
+}
+
+summary::-webkit-details-marker {
+	display: none;
+}
+
+summary svg {
+	color: var(--text-muted);
+	transition: transform 150ms;
+}
+
+[open] > summary svg {
+	transform: rotate(180deg);
+}
+
+/* One option of a few, drawn over an invisible radio button or checkbox that fills it. */
+.tile {
+	position: relative;
+	display: grid;
+	place-items: center;
+	min-height: 2.75rem;
+	border-radius: 0.625rem;
+	box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.tile:has(:checked) {
+	background: var(--subtle);
+	box-shadow: inset 0 0 0 1.5px var(--secondary);
+	color: var(--text);
+	font-weight: 500;
+}
+
+.tile:has(:focus-visible) {
+	outline: 2px solid var(--text);
+	outline-offset: 2px;
+}
+
+.tile input {
+	position: absolute;
+	inset: 0;
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+
+/* Larger text can make a table wider than a phone. */
+.scroll {
+	position: relative;
+	overflow-x: auto;
+}
+
+/* Every entry that was logged, with a way to delete it. */
+.history {
+	width: 100%;
+	max-width: 36rem;
+	border-collapse: collapse;
+	font-size: 0.9375rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.history :is(th, td) {
+	padding: 0 0 0 0.5rem;
+	border-bottom: 1px solid var(--border);
+	text-align: right;
+	white-space: nowrap;
+}
+
+.history th {
+	padding-block: 0.5rem;
+	color: var(--text-muted);
+	font-size: 0.875rem;
+	font-weight: 400;
+}
+
+.history .month {
+	padding-top: 1.75rem;
+	color: var(--text);
+	font-weight: 600;
+}
+
+.history .month::first-letter {
+	text-transform: uppercase;
+}
+
+.history :is(th, td):first-child {
+	padding-left: 0;
+	text-align: left;
+}
+
+.history button {
+	color: var(--text-muted);
+}
+
 a {
 	color: inherit;
 	text-decoration-color: var(--control);
@@ -164,10 +299,26 @@ button {
 	-webkit-tap-highlight-color: transparent;
 }
 
-button.primary {
+button.primary,
+a.primary {
 	min-height: 3rem;
 	background: var(--secondary);
 	color: var(--background);
+}
+
+/* A link that stands alone, with the height of a control. */
+a.action {
+	display: inline-block;
+	line-height: 2.75rem;
+}
+
+a.primary {
+	display: inline-block;
+	padding-inline: 1.25rem;
+	border-radius: 0.625rem;
+	font-weight: 500;
+	line-height: 3rem;
+	text-decoration: none;
 }
 
 button.quiet {

@@ -16,10 +16,17 @@ Anthropic's or Claude's name or logo in the interface.
 - **Layout:** no cards. Sections are separated by space and one hairline. Everything aligns left. On a wide
   screen, `.columns` places a summary beside the details.
 - **Navigation:** five tabs at most, so that they fit a phone. Impostazioni is the last one and holds what is
-  rarely changed, reminders included. Never repeat a link to it on every page.
+  rarely changed, reminders included. Never repeat a link to it on every page. A tab with several pages names
+  them at the top (`Views`), and that name is the visible title. Pages below those have a `BackLink`.
+- **One question per page:** Oggi is for logging, a Settimana page for looking ahead, Progressi for looking back.
+  Plan settings and long histories have pages of their own. When there is something to decide on another page,
+  a highlighted `LinkRow` says so.
 - **One bold element per screen**, and everything around it stays quiet. On Today it is the day bar.
+- **Numbers before sentences:** put figures in `.stats` or beside a `Meter`, not in a paragraph. Explanations are
+  short and come last, or wait in a closed `details`. Medical warnings and anything that loses data stay visible.
 - **Controls:** at least 44 px high. One filled `.primary` button per form; everything else is `.quiet`.
-  Usual extras are outlined buttons that wrap, because each one adds itself with a single tap.
+  Usual extras are outlined buttons that wrap, because each one adds itself with a single tap. Forms that are
+  not needed on every visit open from a button. Never move what was just tapped.
 - **Errors:** requests of a page go through `Task`, and `Problem` shows what failed and tries it again.
 - **Motion:** only in answer to a tap, under 250 ms, and off when the device asks for less motion.
 - **Words:** name things as the user does, say what happened and what to do next. No filler.
@@ -30,6 +37,6 @@ Anthropic's or Claude's name or logo in the interface.
   alternative (dishes to swap with), pesata (weigh-in), tendenza (trend), obiettivo (goal), traguardo
   (milestone), promemoria (reminder), segnare (to log), attività (workout or training), notte (night,
   named by the day it ends on), soddisfazione (how good the sleep felt), piano attività (training plan),
-  report settimanale (weekly report), abitudini (patterns), revisione (AI review), dati di esempio (example data).
+  progressi (progress), report settimanale (weekly report), abitudini (patterns), revisione (AI review), dati di esempio (example data).
 
 Colours and shared classes are in `src/app.css`. Use its variables, never a colour of your own.

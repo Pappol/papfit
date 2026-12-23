@@ -26,11 +26,20 @@
 		ontoggle: () => void;
 		/** Missing when it is too early to log anything. */
 		onlog?: (status: 'done' | 'skipped' | null) => void;
-		children: Snippet;
+		/** Receives the button that skips, to place it beside its own. */
+		children: Snippet<[Snippet]>;
 	} = $props();
 
 	const id = $props.id();
 </script>
+
+{#snippet skip()}
+	{#if onlog && status !== 'skipped'}
+		<button class="quiet muted skip" aria-disabled={busy} onclick={() => onlog('skipped')}>
+			{skipLabel}
+		</button>
+	{/if}
+{/snippet}
 
 <div class={status}>
 	<div class="head">
@@ -61,12 +70,7 @@
 		{/if}
 	</div>
 	<div class="details" {id} hidden={!open}>
-		{@render children()}
-		{#if onlog && status !== 'skipped'}
-			<button class="quiet muted" aria-disabled={busy} onclick={() => onlog('skipped')}>
-				{skipLabel}
-			</button>
-		{/if}
+		{@render children(skip)}
 	</div>
 </div>
 
@@ -137,15 +141,10 @@
 	}
 
 	.details {
-		padding-bottom: 0.5rem;
+		padding-bottom: 1rem;
 	}
 
-	.details > .quiet {
-		margin-top: 0.5rem;
+	.skip {
 		font-size: 0.875rem;
-	}
-
-	.details:not(:has(> .quiet)) {
-		padding-bottom: 1.25rem;
 	}
 </style>

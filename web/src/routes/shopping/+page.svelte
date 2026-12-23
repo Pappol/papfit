@@ -7,6 +7,7 @@
 		type ShoppingItem
 	} from '#lib/api.ts';
 	import { addDays, formatDay, today, WEEKDAYS, weekdayIndex } from '#lib/format.ts';
+	import Icon from '#lib/Icon.svelte';
 	import Problem from '#lib/Problem.svelte';
 	import Ring from '#lib/Ring.svelte';
 	import { Task } from '#lib/task.svelte.ts';
@@ -26,6 +27,21 @@
 	const isBought = ({ food, bought }: ShoppingItem) => saving[food] ?? bought;
 	const left = $derived(list?.items.filter((item) => !isBought(item)).length ?? 0);
 
+	/** What was ticked before this visit goes to the end. Later ticks stay in place, because a list that
+	    moves after a tap makes the next one miss. */
+	let sorted = $state.raw<string[]>([]);
+	/** Whether to sort again with the next answer, on a new visit or for a new list. */
+	let sorting = true;
+	const groups = $derived.by(() => {
+		const isOld = ({ food }: ShoppingItem) => sorted.includes(food);
+		const items = list?.items ?? [];
+		return { open: items.filter((item) => !isOld(item)), old: items.filter(isOld) };
+	});
+
+	function sortBought() {
+		sorted = shopping?.list?.items.filter(({ bought }) => bought).map(({ food }) => food) ?? [];
+	}
+
 	const date = (day: string) => formatDay(day, { day: 'numeric', month: 'long' });
 
 	const startLabel = (day: string, i: number) =>
@@ -35,7 +51,10 @@
 	async function refresh() {
 		const received = await getShopping();
 		// Ticks made while this was loading are newer.
-		if (Object.keys(saving).length === 0) shopping = received;
+		if (Object.keys(saving).length > 0) return;
+		shopping = received;
+		if (sorting) sortBought();
+		sorting = false;
 	}
 
 	function setBought(food: string, bought: boolean) {
@@ -65,13 +84,16 @@
 		if (task.busy) return;
 		task.run(async () => {
 			await startShopping(addDays(today(), startsIn), days);
+			sorting = true;
 			await refresh();
 			choosing = false;
 		});
 	}
 
 	function refreshWhenVisible() {
-		if (document.visibilityState === 'visible' && !task.busy) task.refresh(refresh);
+		if (document.visibilityState !== 'visible' || task.busy) return;
+		sorting = true;
+		task.refresh(refresh);
 	}
 
 	task.run(refresh);
@@ -83,9 +105,24 @@
 
 <Problem {task} />
 
+{#snippet items(items: ShoppingItem[])}
+	<ul>
+		{#each items as item (item.food)}
+			{const bought = $derived(isBought(item))}
+			<li>
+				<button class={{ bought }} aria-pressed={bought} onclick={() => toggle(item)}>
+					<Ring status={bought ? 'done' : null} />
+					<span class="food">{item.food}</span>
+					<span class="amount">{item.amount}</span>
+				</button>
+			</li>
+		{/each}
+	</ul>
+{/snippet}
+
 <div class="columns">
 	<div>
-		<h1>Lista della spesa</h1>
+		<h1 class="unseen">Lista della spesa</h1>
 
 		{#if shopping}
 			{#if list}
@@ -112,7 +149,7 @@
 				</p>
 			{:else}
 				<p class="prose">La lista nasce dal piano pasti, che non è ancora iniziato.</p>
-				<p><a href="/plan">Vai al piano pasti</a></p>
+				<a class="action" href="/plan">Vai al piano pasti</a>
 			{/if}
 
 			{#if shopping.has_plan && (!list || over || choosing)}
@@ -149,21 +186,15 @@
 
 	{#if list}
 		<div>
-			<ul>
-				{#each list.items as item (item.food)}
-					{const bought = $derived(isBought(item))}
-					<li>
-						<button class={{ bought }} aria-pressed={bought} onclick={() => toggle(item)}>
-							<Ring status={bought ? 'done' : null} />
-							<span class="food">{item.food}</span>
-							<span class="amount">{item.amount}</span>
-						</button>
-					</li>
-				{/each}
-			</ul>
+			{@render items(groups.open)}
+			{#if groups.old.length}
+				<details>
+					<summary>Già presi: {groups.old.length} <Icon name="down" size={16} /></summary>
+					{@render items(groups.old)}
+				</details>
+			{/if}
 			<p class="prose">
-				Le quantità sono quelle dei pasti. I cibi in scatola sono sgocciolati, quindi guarda il peso
-				sgocciolato sulla confezione.
+				Per i cibi in scatola conta il peso sgocciolato, scritto sulla confezione.
 			</p>
 		</div>
 	{/if}
@@ -184,6 +215,11 @@
 
 	form button {
 		grid-column: 1 / -1;
+	}
+
+	details {
+		margin-bottom: 1rem;
+		border-top: 1px solid var(--border);
 	}
 
 	ul {

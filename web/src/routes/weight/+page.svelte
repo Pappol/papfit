@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { deleteWeighIn, getWeight, type Weight } from '#lib/api.ts';
-	import { formatDate, formatKg } from '#lib/format.ts';
+	import { getWeight, type Weight } from '#lib/api.ts';
+	import { formatChange, formatDate, formatKg } from '#lib/format.ts';
 	import GoalForm from '#lib/GoalForm.svelte';
 	import Icon from '#lib/Icon.svelte';
+	import LinkRow from '#lib/LinkRow.svelte';
 	import Problem from '#lib/Problem.svelte';
 	import { Task } from '#lib/task.svelte.ts';
 	import WeighInForm from '#lib/WeighInForm.svelte';
@@ -15,7 +16,6 @@
 
 	const latest = $derived(weight?.weigh_ins.at(-1));
 	const first = $derived(weight?.weigh_ins[0]);
-	const history = $derived(weight?.weigh_ins.toReversed() ?? []);
 	const change = $derived(latest && first ? latest.trend_kg - first.trend_kg : 0);
 
 	const showMilestones = $derived(latest && weight?.milestones.length && !editingGoal);
@@ -25,13 +25,6 @@
 	}
 
 	const load = () => task.run(refresh);
-
-	const remove = (day: string) =>
-		task.run(async () => {
-			if (!confirm(`Eliminare il peso registrato in data ${formatDate(day)}?`)) return;
-			await deleteWeighIn(day);
-			weight = await getWeight();
-		});
 
 	async function goalSaved() {
 		await load();
@@ -52,37 +45,13 @@
 
 <Problem {task} />
 
-<h1>Peso</h1>
+<h1 class="unseen">Peso</h1>
 
 {#if weight}
 	<section class="top">
 		<div>
 			{#if latest && first}
 				<p class="figure">{formatKg(latest.trend_kg)} <small>kg di tendenza</small></p>
-				<p class="prose">
-					{#if weight.weekly_change_kg === null}
-						La tendenza attenua le variazioni quotidiane dovute ai liquidi. Il ritmo settimanale
-						appare dopo due settimane.
-					{:else}
-						{#if Math.abs(change) < 0.05}
-							Nessuna variazione dalla prima pesata ({formatDate(first.day)}).
-						{:else}
-							Hai {change < 0 ? 'perso' : 'preso'} <strong>{formatKg(Math.abs(change))} kg</strong>
-							dalla prima pesata ({formatDate(first.day)}).
-						{/if}
-						{#if Math.abs(weight.weekly_change_kg) < 0.05}
-							Al momento il peso è stabile.
-						{:else}
-							Ora stai {weight.weekly_change_kg < 0 ? 'perdendo' : 'prendendo'}
-							<strong>{formatKg(Math.abs(weight.weekly_change_kg))} kg</strong> a settimana.
-						{/if}
-						{#if weight.goal_forecast}
-							A questo ritmo, data prevista per l'obiettivo: <strong>
-								{formatDate(weight.goal_forecast)}
-							</strong>.
-						{/if}
-					{/if}
-				</p>
 			{:else}
 				<p class="prose">Inserisci il primo peso per iniziare a vedere la tendenza.</p>
 			{/if}
@@ -91,8 +60,39 @@
 	</section>
 
 	{#if weight.weigh_ins.length > 1}
-		<section aria-label="Grafico della tendenza">
+		<section>
+			<h2>Andamento</h2>
+			{#if first}
+				<dl class="stats">
+					<div>
+						<dt>Dall'inizio</dt>
+						<dd>{formatChange(change)} kg</dd>
+					</div>
+					{#if weight.weekly_change_kg !== null}
+						<div>
+							<dt>A settimana</dt>
+							<dd>{formatChange(weight.weekly_change_kg)} kg</dd>
+						</div>
+					{/if}
+					{#if weight.goal_forecast}
+						<div>
+							<dt>Arrivo previsto</dt>
+							<dd>{formatDate(weight.goal_forecast)}</dd>
+						</div>
+					{/if}
+				</dl>
+			{/if}
+			{#if weight.weekly_change_kg === null}
+				<p class="prose">Il ritmo settimanale appare dopo due settimane.</p>
+			{/if}
 			<WeightChart weighIns={weight.weigh_ins} targetKg={weight.goal?.target_kg ?? null} />
+			<details>
+				<summary>Che cos'è la tendenza <Icon name="down" size={16} /></summary>
+				<p class="prose">
+					È il peso senza gli alti e bassi di ogni giorno, dovuti soprattutto ai liquidi. Guarda
+					questa, non la singola pesata.
+				</p>
+			</details>
 		</section>
 	{/if}
 
@@ -100,7 +100,13 @@
 		{#if weight.goal && !editingGoal}
 			<div class="row">
 				<h2>{showMilestones ? 'Traguardi' : `Obiettivo, ${formatKg(weight.goal.target_kg)} kg`}</h2>
-				<button class="quiet" onclick={() => (editingGoal = true)}>Modifica obiettivo</button>
+				<button
+					class="quiet"
+					aria-label="Modifica l'obiettivo"
+					onclick={() => (editingGoal = true)}
+				>
+					Modifica
+				</button>
 			</div>
 		{:else}
 			<h2>Obiettivo</h2>
@@ -121,34 +127,13 @@
 		{/if}
 	</section>
 
-	{#if history.length > 0}
+	{#if weight.weigh_ins.length}
 		<section>
-			<details>
-				<summary>Tutti i pesi <Icon name="down" size={20} /></summary>
-				<table>
-					<thead>
-						<tr><th>Data</th><th>Bilancia</th><th>Tendenza</th><th></th></tr>
-					</thead>
-					<tbody>
-						{#each history as entry (entry.day)}
-							<tr>
-								<td>{formatDate(entry.day)}</td>
-								<td>{formatKg(entry.kg)}</td>
-								<td>{formatKg(entry.trend_kg)}</td>
-								<td>
-									<button
-										class="quiet"
-										aria-label="Elimina {formatDate(entry.day)}"
-										onclick={() => remove(entry.day)}
-									>
-										Elimina
-									</button>
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</details>
+			<LinkRow
+				href="/weight/history"
+				name="Tutte le pesate"
+				value={String(weight.weigh_ins.length)}
+			/>
 		</section>
 	{/if}
 {:else if !task.error}
@@ -178,10 +163,12 @@
 		margin-bottom: 1rem;
 	}
 
-	.prose strong {
-		color: var(--text);
-		font-weight: 500;
-		white-space: nowrap;
+	.stats + :global(*) {
+		margin-top: 1.5rem;
+	}
+
+	details {
+		margin-top: 1rem;
 	}
 
 	.later {
@@ -190,55 +177,6 @@
 
 	.row h2 {
 		margin: 0;
-	}
-
-	summary {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		min-height: 2.75rem;
-		font-weight: 500;
-		cursor: pointer;
-		list-style: none;
-	}
-
-	summary::-webkit-details-marker {
-		display: none;
-	}
-
-	details[open] summary :global(svg) {
-		rotate: 180deg;
-	}
-
-	table {
-		width: 100%;
-		max-width: 36rem;
-		border-collapse: collapse;
-		font-size: 0.9375rem;
-		font-variant-numeric: tabular-nums;
-	}
-
-	th,
-	td {
-		padding: 0;
-		border-bottom: 1px solid var(--border);
-		text-align: right;
-	}
-
-	th {
-		padding-block: 0.5rem;
-		color: var(--text-muted);
-		font-size: 0.875rem;
-		font-weight: 400;
-	}
-
-	th:first-child,
-	td:first-child {
-		text-align: left;
-	}
-
-	td button {
-		color: var(--text-muted);
 	}
 
 	@media (min-width: 56rem) {

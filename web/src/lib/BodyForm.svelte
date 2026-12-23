@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { errorMessage, saveBody, type Body } from '#lib/api.ts';
-	import { parseWholeNumber } from '#lib/format.ts';
+	import { ACTIVITY_NAMES, parseWholeNumber } from '#lib/format.ts';
 
 	let {
 		body,
@@ -54,9 +54,9 @@
 	<label class="wide">
 		Attività in un giorno normale
 		<select bind:value={activity}>
-			<option value="low">Quasi sempre a sedere</option>
-			<option value="light">Un po' di cammino o esercizio leggero</option>
-			<option value="moderate">In piedi, o esercizio quasi ogni giorno</option>
+			{#each Object.entries(ACTIVITY_NAMES) as [value, name] (value)}
+				<option {value}>{name}</option>
+			{/each}
 		</select>
 	</label>
 	<div class="buttons wide">

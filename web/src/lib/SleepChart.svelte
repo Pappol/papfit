@@ -206,6 +206,7 @@
 <style>
 	.ranges {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 0.25rem;
 		max-width: 28rem;
 	}
