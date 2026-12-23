@@ -169,7 +169,10 @@
 					</p>
 					<DayBar {data} target={data.target_kcal} />
 				{/if}
-				<a class="report" href="/report">Report settimanale</a>
+				<p class="links">
+					<a href="/report">Report settimanale</a>
+					<a href="/patterns">Abitudini</a>
+				</p>
 			</div>
 		{:else if !task.error}
 			<p class="muted">Caricamento…</p>
@@ -261,9 +264,10 @@
 		margin-top: 1rem;
 	}
 
-	.report {
-		display: inline-block;
-		margin-top: 0.75rem;
+	.links {
+		display: flex;
+		gap: 1.5rem;
+		margin: 0.75rem 0 0;
 		color: var(--text-muted);
 		font-size: 0.875rem;
 		line-height: 2.75rem;

@@ -28,6 +28,6 @@ Anthropic's or Claude's name or logo in the interface.
   alternative (dishes to swap with), pesata (weigh-in), tendenza (trend), obiettivo (goal), traguardo
   (milestone), promemoria (reminder), segnare (to log), attività (workout or training), notte (night,
   named by the day it ends on), soddisfazione (how good the sleep felt), piano attività (training plan),
-  report settimanale (weekly report), revisione (AI review), dati di esempio (example data).
+  report settimanale (weekly report), abitudini (patterns), revisione (AI review), dati di esempio (example data).
 
 Colours and shared classes are in `src/app.css`. Use its variables, never a colour of your own.

@@ -29,11 +29,11 @@ pub fn router() -> OpenApiRouter<AppState> {
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize, ToSchema)]
-struct Rest {
-    minutes: i64,
+pub struct Rest {
+    pub minutes: i64,
     /// How good it felt, from 1 to 5.
     #[schema(minimum = 1, maximum = 5)]
-    quality: i64,
+    pub quality: i64,
 }
 
 #[derive(Clone, Copy, Serialize, ToSchema)]
@@ -42,7 +42,7 @@ pub struct Night {
     #[schema(value_type = String, format = Date)]
     pub day: Date,
     #[serde(flatten)]
-    rest: Rest,
+    pub rest: Rest,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -160,7 +160,7 @@ pub async fn load_nights(
         .collect()
 }
 
-async fn load_minimum(pool: &SqlitePool) -> anyhow::Result<i64> {
+pub async fn load_minimum(pool: &SqlitePool) -> anyhow::Result<i64> {
     let minutes: Option<String> = sqlx::query_scalar("SELECT value FROM setting WHERE key = ?")
         .bind(MINIMUM_SETTING)
         .fetch_optional(pool)

@@ -5,8 +5,8 @@ one small Rust server with a SQLite database and a web app that installs on the 
 
 Papfit is at an early stage. So far it has a weekly meal plan with meal swaps, a shopping list and a food
 log, a light training plan that follows the seasons, weight tracking with a smoothed trend, a goal and
-milestones, a sleep log with charts, a weekly report and reminders. An AI model can review the progress
-and adjust both plans.
+milestones, a sleep log with charts, a weekly report, patterns such as extras after short nights, and
+reminders. An AI model can review the progress and adjust both plans.
 
 > [!WARNING]
 > Papfit has no login. Run it on a private network such as [Tailscale](https://tailscale.com), and never
