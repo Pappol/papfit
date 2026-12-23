@@ -2,6 +2,7 @@
 	const PATHS = {
 		today: 'M12 3a9 9 0 1 0 9 9M8.5 11.5l3 3L20 6',
 		plan: 'M4 6h16M4 12h16M4 18h10',
+		training: 'M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12',
 		weight: 'M3 7l6 4 4 1 8 6',
 		bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15ZM10 21h4',
 		check: 'M5 12.5l4.5 4.5L19 7.5',

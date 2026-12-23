@@ -10,7 +10,8 @@
 
 	const PAGES = [
 		{ path: '/', name: 'Oggi', icon: 'today' },
-		{ path: '/plan', name: 'Piano pasti', icon: 'plan' },
+		{ path: '/plan', name: 'Pasti', icon: 'plan' },
+		{ path: '/training', name: 'Attività', icon: 'training' },
 		{ path: '/weight', name: 'Peso', icon: 'weight' },
 		{ path: '/notifications', name: 'Promemoria', icon: 'bell' }
 	] as const;
@@ -75,8 +76,9 @@
 		z-index: 1;
 		inset: auto 0 0;
 		display: grid;
-		grid-template-columns: repeat(4, 1fr);
+		grid-template-columns: repeat(5, 1fr);
 		max-width: none;
+		padding-inline: max(0.25rem, env(safe-area-inset-left)) max(0.25rem, env(safe-area-inset-right));
 		padding-bottom: env(safe-area-inset-bottom);
 		border-top: 1px solid var(--border);
 		background: var(--background);
@@ -93,7 +95,7 @@
 		gap: 0.125rem;
 		min-height: 3.75rem;
 		color: var(--text-muted);
-		font-size: 0.75rem;
+		font-size: 0.6875rem;
 		text-decoration: none;
 	}
 
@@ -121,7 +123,7 @@
 			align-items: center;
 			gap: 2rem;
 			max-width: 66rem;
-			padding-block: 1.25rem;
+			padding: 1.25rem;
 			border: 0;
 		}
 

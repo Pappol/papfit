@@ -5,7 +5,8 @@ Minimal and modern, with the colours and typefaces of Anthropic's public
 Anthropic's or Claude's name or logo in the interface.
 
 - **Colour:** warm paper and ink do almost all the work. Orange marks progress and nothing else: calories
-  eaten and the weight trend. Blue marks extras. Green marks what is done. None of the three has enough
+  eaten, planned activities done and the weight trend. Blue marks what is outside the plan: extras and
+  other activities. Green marks what is done. None of the three has enough
   contrast for small text, so text stays ink or muted.
 - **Type:** Poppins for headings, numbers, controls and names. Lora for sentences that explain something.
   Only weights 400, 500 and 600. Sentence case everywhere, never tracked capitals.
@@ -20,6 +21,7 @@ Anthropic's or Claude's name or logo in the interface.
   wording that depends on the user's gender. Numbers and dates go through `src/lib/format.ts`. Put a date
   after a colon, in brackets or after "in data", because "il" and "dal" change before 8 and 11. Fixed terms:
   piano pasti (meal plan), extra, pesata (weigh-in), tendenza (trend), obiettivo (goal), traguardo
-  (milestone), promemoria (reminder), segnare (to log).
+  (milestone), promemoria (reminder), segnare (to log), attività (workout or
+  training), piano attività (training plan), report settimanale (weekly report).
 
 Colours and shared classes are in `src/app.css`. Use its variables, never a colour of your own.
