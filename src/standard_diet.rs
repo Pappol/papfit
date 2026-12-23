@@ -1,14 +1,16 @@
-//! The week everyone starts with: ordinary Italian meals, with legumes and fish several times and red
+//! The week everyone starts with, and more dishes to swap with: ordinary Italian meals, with legumes and fish several times and red
 //! meat once. Portions grow and shrink with the energy target.
 
 use crate::diet::{Item, Meal, PlannedMeal};
 
 /// Energy in kcal per 100 g, as sold: pasta, rice and oats dry, meat and fish raw, tins drained.
+#[derive(Clone, Copy, PartialEq)]
 struct Food {
     name: &'static str,
     kcal: f64,
 }
 
+#[derive(Clone, Copy, PartialEq)]
 struct Portion {
     food: Food,
     grams: f64,
@@ -262,29 +264,198 @@ const WEEK: [[Dish; 5]; 7] = [
     ],
 ];
 
-pub fn week(target_kcal: i64) -> Vec<Vec<PlannedMeal>> {
-    WEEK.iter()
-        .map(|dishes| day(dishes, target_kcal as f64))
-        .collect()
+/// Dishes that are not in the standard week, to swap with.
+const MORE_BREAKFASTS: &[Dish] = &[
+    (
+        "Pane tostato con ricotta e miele",
+        &[
+            bread(60.0),
+            fixed("Ricotta", 146.0, 80.0),
+            fixed("Miele", 304.0, 10.0),
+        ],
+    ),
+    (
+        "Latte e cereali integrali con frutta",
+        &[milk(), scaled("Cereali integrali", 360.0, 45.0), fruit()],
+    ),
+    (
+        "Yogurt con avena e noci",
+        &[
+            fixed("Yogurt bianco magro", 55.0, 125.0),
+            scaled("Fiocchi d'avena", 375.0, 40.0),
+            fixed("Noci o mandorle", 610.0, 10.0),
+        ],
+    ),
+];
+const MORE_SNACKS: &[Dish] = &[
+    (
+        "Yogurt greco con frutta",
+        &[scaled("Yogurt greco 2% di grassi", 73.0, 150.0), fruit()],
+    ),
+    (
+        "Pane e prosciutto cotto",
+        &[bread(40.0), scaled("Prosciutto cotto magro", 130.0, 40.0)],
+    ),
+    (
+        "Pane e ricotta",
+        &[bread(40.0), scaled("Ricotta", 146.0, 50.0)],
+    ),
+    (
+        "Cracker integrali",
+        &[scaled("Cracker integrali", 430.0, 25.0)],
+    ),
+    ("Parmigiano", &[parmesan(20.0)]),
+    (
+        "Carote con hummus",
+        &[fixed("Carote", 40.0, 100.0), scaled("Hummus", 300.0, 25.0)],
+    ),
+];
+const MORE_MAINS: &[Dish] = &[
+    (
+        "Pasta al tonno e pomodoro",
+        &[
+            pasta(75.0),
+            scaled("Tonno al naturale", 110.0, 80.0),
+            passata(),
+            salad(),
+            oil(),
+        ],
+    ),
+    (
+        "Orata al forno con patate",
+        &[
+            scaled("Filetti di orata", 120.0, 160.0),
+            scaled("Patate", 80.0, 230.0),
+            vegetables(200.0),
+            oil(),
+        ],
+    ),
+    (
+        "Uova al pomodoro con pane",
+        &[
+            fixed("Uova, 2 medie", 140.0, 110.0),
+            passata(),
+            bread(90.0),
+            salad(),
+            oil(),
+        ],
+    ),
+    (
+        "Hamburger di manzo con insalata",
+        &[
+            scaled("Macinato magro di manzo", 140.0, 130.0),
+            bread(80.0),
+            salad(),
+            oil(),
+        ],
+    ),
+    (
+        "Farro con ceci e verdure",
+        &[
+            scaled("Farro", 340.0, 65.0),
+            scaled("Ceci in scatola", 120.0, 120.0),
+            vegetables(150.0),
+            oil(),
+        ],
+    ),
+    (
+        "Pollo al limone con riso",
+        &[
+            scaled("Petto di pollo", 110.0, 140.0),
+            scaled("Riso", 355.0, 60.0),
+            vegetables(200.0),
+            oil(),
+        ],
+    ),
+    (
+        "Insalata di patate, fagioli e tonno",
+        &[
+            scaled("Patate", 80.0, 220.0),
+            scaled("Fagioli borlotti in scatola", 95.0, 100.0),
+            scaled("Tonno al naturale", 110.0, 80.0),
+            salad(),
+            oil(),
+        ],
+    ),
+];
+/// Portions that are this much smaller or larger are no longer the same dish.
+const SWAP_FACTORS: std::ops::RangeInclusive<f64> = 0.5..=3.0;
+
+const SIDES_FROM: f64 = 1.6;
+
+/// All dishes that suit a meal, with portions for about this many kcal where they can be adapted.
+pub fn dishes(meal: Meal, kcal: i64) -> impl Iterator<Item = PlannedMeal> {
+    let more = match meal {
+        Meal::Breakfast => MORE_BREAKFASTS,
+        Meal::MorningSnack | Meal::AfternoonSnack => MORE_SNACKS,
+        Meal::Lunch | Meal::Dinner => MORE_MAINS,
+    };
+    let standard = WEEK.iter().flat_map(move |day| {
+        let suitable = MEALS.iter().zip(day);
+        suitable
+            .filter(move |(kind, _)| kind.is_like(meal))
+            .map(|(_, dish)| dish)
+    });
+    standard.chain(more).filter_map(move |(name, portions)| {
+        let mut portions = portions.to_vec();
+        let mut factor = factor_for(&portions, kcal);
+        // In place of a rich dish such as pizza, bread and fruit fill up better than a double portion.
+        if factor > SIDES_FROM && !meal.is_snack() {
+            let is_missing = |side: &Portion| portions.iter().all(|p| p.food != side.food);
+            let bread = Some(bread(60.0)).filter(|side| meal.is_main() && is_missing(side));
+            let fruit = Some(fruit()).filter(is_missing);
+            portions.extend(bread.into_iter().chain(fruit));
+            factor = factor_for(&portions, kcal);
+        }
+        SWAP_FACTORS
+            .contains(&factor)
+            .then(|| planned(meal, name, &portions, factor))
+    })
 }
 
-fn day(dishes: &[Dish; 5], target_kcal: f64) -> Vec<PlannedMeal> {
-    let energy = |scales| -> f64 {
-        let portions = dishes.iter().flat_map(|(_, portions)| *portions);
-        portions
-            .filter(|p| p.scales == scales)
-            .map(|p| p.food.kcal * p.grams / 100.0)
-            .sum()
-    };
-    let factor = (target_kcal - energy(false)) / energy(true);
+/// How much to scale portions by to reach this many kcal.
+fn factor_for(portions: &[Portion], kcal: i64) -> f64 {
+    let (fixed, scaled) = energy(portions);
+    if scaled > 0.0 {
+        (kcal as f64 - fixed) / scaled
+    } else {
+        1.0
+    }
+}
+
+/// The kcal of portions that stay the same, and of those that scale.
+fn energy(portions: &[Portion]) -> (f64, f64) {
+    let mut sums = (0.0, 0.0);
+    for portion in portions {
+        let kcal = portion.food.kcal * portion.grams / 100.0;
+        if portion.scales {
+            sums.1 += kcal;
+        } else {
+            sums.0 += kcal;
+        }
+    }
+    sums
+}
+
+fn planned(meal: Meal, name: &str, portions: &[Portion], factor: f64) -> PlannedMeal {
+    PlannedMeal {
+        meal,
+        name: name.into(),
+        items: portions.iter().map(|p| item(p, factor)).collect(),
+    }
+}
+
+pub fn week(target_kcal: i64) -> Vec<Vec<PlannedMeal>> {
+    WEEK.iter().map(|dishes| day(dishes, target_kcal)).collect()
+}
+
+fn day(dishes: &[Dish; 5], target_kcal: i64) -> Vec<PlannedMeal> {
+    let portions: Vec<_> = dishes.iter().flat_map(|(_, p)| *p).copied().collect();
+    let factor = factor_for(&portions, target_kcal);
     MEALS
         .into_iter()
         .zip(dishes)
-        .map(|(meal, (name, portions))| PlannedMeal {
-            meal,
-            name: (*name).into(),
-            items: portions.iter().map(|p| item(p, factor)).collect(),
-        })
+        .map(|(meal, (name, portions))| planned(meal, name, portions, factor))
         .collect()
 }
 

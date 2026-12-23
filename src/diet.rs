@@ -1,13 +1,13 @@
 //! Daily energy needs, the weekly meal plan, and what was actually eaten.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use axum::{
     Json,
     extract::{Path, State},
     http::StatusCode,
 };
-use jiff::civil::Date;
+use jiff::{ToSpan, civil::Date};
 use serde::{Deserialize, Serialize};
 use sqlx::{AssertSqlSafe, SqlitePool};
 use utoipa::ToSchema;
@@ -24,6 +24,20 @@ use crate::{
 const DEFICIT_KCAL: f64 = 550.0;
 const MAX_NAME_LENGTH: usize = 100;
 
+/// Usual extras with rough calories, offered until the user has their own.
+const COMMON_EXTRAS: [(&str, i64); 8] = [
+    ("Gelato", 250),
+    ("Birra media", 200),
+    ("Trancio di pizza", 300),
+    ("Calice di vino", 120),
+    ("Cornetto", 250),
+    ("Aperitivo", 350),
+    ("Cioccolato fondente", 120),
+    ("Patatine", 270),
+];
+/// Extras from longer ago are no longer usual.
+const USUAL_DAYS: i64 = 90;
+
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(put_body))
@@ -31,9 +45,11 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(create_standard_plan))
         .routes(routes!(undo_plan))
         .routes(routes!(get_day))
+        .routes(routes!(get_next_days))
         .routes(routes!(put_meal, delete_meal))
         .routes(routes!(add_extra))
         .routes(routes!(delete_extra))
+        .routes(routes!(get_quick_extras))
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
@@ -187,6 +203,23 @@ pub enum Meal {
     Dinner,
 }
 
+impl Meal {
+    pub fn is_snack(self) -> bool {
+        matches!(self, Self::MorningSnack | Self::AfternoonSnack)
+    }
+
+    pub fn is_main(self) -> bool {
+        matches!(self, Self::Lunch | Self::Dinner)
+    }
+
+    /// Whether a dish for one of these meals also suits the other.
+    pub fn is_like(self, other: Self) -> bool {
+        self == other
+            || (self.is_snack() && other.is_snack())
+            || (self.is_main() && other.is_main())
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 pub struct Item {
     pub food: String,
@@ -210,33 +243,31 @@ impl PlannedMeal {
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub struct Plan {
+    #[serde(skip)]
+    pub id: i64,
     #[schema(format = Date)]
     starts_on: String,
     pub target_kcal: i64,
     /// The meals of each day, starting on Monday.
     #[sqlx(json)]
-    week: Vec<Vec<PlannedMeal>>,
+    pub week: Vec<Vec<PlannedMeal>>,
     /// Why an AI model wrote this plan. Missing for the standard plan.
     reason: Option<String>,
     /// Whether the plan before this one can be brought back.
     can_undo: bool,
 }
 
-const PLAN_QUERY: &str =
-    "SELECT starts_on, target_kcal, week, reason, undo_id IS NOT NULL AS can_undo FROM diet_plan";
+const PLAN_QUERY: &str = "SELECT id, starts_on, target_kcal, week, reason, undo_id IS NOT NULL AS can_undo FROM diet_plan";
 
 impl Plan {
-    fn into_meals_of(mut self, day: Date) -> Vec<PlannedMeal> {
+    /// The meals of a day, without swaps.
+    pub fn meals_of(&self, day: Date) -> &[PlannedMeal] {
         let index = day.weekday().to_monday_zero_offset() as usize;
-        if index < self.week.len() {
-            self.week.swap_remove(index)
-        } else {
-            Vec::new()
-        }
+        self.week.get(index).map_or(&[], Vec::as_slice)
     }
 }
 
-async fn load_plan_for(pool: &SqlitePool, day: Date) -> Result<Option<Plan>, sqlx::Error> {
+pub async fn load_plan_for(pool: &SqlitePool, day: Date) -> Result<Option<Plan>, sqlx::Error> {
     sqlx::query_as(AssertSqlSafe(format!(
         "{PLAN_QUERY} WHERE starts_on <= ? ORDER BY id DESC LIMIT 1"
     )))
@@ -272,6 +303,47 @@ pub async fn save_ai_plan(
     .execute(pool)
     .await?;
     Ok(())
+}
+
+/// The plan of one day, with the swaps made for it.
+pub struct Menu {
+    target_kcal: i64,
+    pub meals: Vec<MenuMeal>,
+}
+
+pub struct MenuMeal {
+    pub dish: PlannedMeal,
+    /// The dish of the plan that this one replaces.
+    swapped_from: Option<String>,
+}
+
+/// Missing on days before the first plan.
+pub async fn load_menu(pool: &SqlitePool, day: Date) -> Result<Option<Menu>, sqlx::Error> {
+    let Some(plan) = load_plan_for(pool, day).await? else {
+        return Ok(None);
+    };
+    let swaps: Vec<sqlx::types::Json<PlannedMeal>> =
+        sqlx::query_scalar("SELECT dish FROM meal_swap WHERE day = ? AND plan_id = ?")
+            .bind(day.to_string())
+            .bind(plan.id)
+            .fetch_all(pool)
+            .await?;
+    let meals = plan.meals_of(day).iter().map(|planned| {
+        match swaps.iter().find(|swap| swap.meal == planned.meal) {
+            Some(swap) => MenuMeal {
+                dish: swap.0.clone(),
+                swapped_from: Some(planned.name.clone()),
+            },
+            None => MenuMeal {
+                dish: planned.clone(),
+                swapped_from: None,
+            },
+        }
+    });
+    Ok(Some(Menu {
+        target_kcal: plan.target_kcal,
+        meals: meals.collect(),
+    }))
 }
 
 #[derive(Serialize, ToSchema)]
@@ -371,6 +443,11 @@ async fn load_logged_meals(pool: &SqlitePool, day: Date) -> Result<Vec<LoggedMea
         .await
 }
 
+pub async fn is_meal_logged(pool: &SqlitePool, day: Date, meal: Meal) -> Result<bool, sqlx::Error> {
+    let logged = load_logged_meals(pool, day).await?;
+    Ok(logged.iter().any(|l| l.planned.meal == meal))
+}
+
 /// Whether every planned meal of a day is ticked off or skipped. True without a plan.
 pub async fn is_day_logged(pool: &SqlitePool, day: Date) -> Result<bool, sqlx::Error> {
     let Some(plan) = load_plan_for(pool, day).await? else {
@@ -378,7 +455,7 @@ pub async fn is_day_logged(pool: &SqlitePool, day: Date) -> Result<bool, sqlx::E
     };
     let logged = load_logged_meals(pool, day).await?;
     Ok(plan
-        .into_meals_of(day)
+        .meals_of(day)
         .iter()
         .all(|planned| logged.iter().any(|l| l.planned.meal == planned.meal)))
 }
@@ -390,6 +467,8 @@ pub struct DayMeal {
     pub kcal: i64,
     /// Missing until the meal is logged.
     pub status: Option<Status>,
+    /// The dish of the plan that the user replaced with this one. Missing without a swap.
+    pub swapped_from: Option<String>,
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
@@ -423,23 +502,33 @@ impl Day {
 }
 
 pub async fn load_day(pool: &SqlitePool, day: Date) -> Result<Day, sqlx::Error> {
-    let plan = load_plan_for(pool, day).await?;
-    let target_kcal = plan.as_ref().map(|p| p.target_kcal);
-    let planned = plan.map(|p| p.into_meals_of(day)).unwrap_or_default();
-
-    let mut meals: BTreeMap<Meal, (PlannedMeal, Option<Status>)> =
-        planned.into_iter().map(|p| (p.meal, (p, None))).collect();
-    for LoggedMeal { status, planned } in load_logged_meals(pool, day).await? {
-        meals.insert(planned.meal, (planned, Some(status)));
+    let menu = load_menu(pool, day).await?;
+    let target_kcal = menu.as_ref().map(|m| m.target_kcal);
+    let mut meals: BTreeMap<Meal, DayMeal> = BTreeMap::new();
+    for MenuMeal { dish, swapped_from } in menu.map(|m| m.meals).unwrap_or_default() {
+        let meal = DayMeal {
+            kcal: dish.kcal(),
+            planned: dish,
+            status: None,
+            swapped_from,
+        };
+        meals.insert(meal.planned.meal, meal);
     }
-    let meals: Vec<_> = meals
-        .into_values()
-        .map(|(planned, status)| DayMeal {
+    for LoggedMeal { status, planned } in load_logged_meals(pool, day).await? {
+        // A meal logged under an earlier plan of the same day has nothing to do with a later swap.
+        let swapped_from = meals
+            .remove(&planned.meal)
+            .filter(|m| m.planned.name == planned.name)
+            .and_then(|m| m.swapped_from);
+        let meal = DayMeal {
             kcal: planned.kcal(),
             planned,
-            status,
-        })
-        .collect();
+            status: Some(status),
+            swapped_from,
+        };
+        meals.insert(meal.planned.meal, meal);
+    }
+    let meals: Vec<_> = meals.into_values().collect();
     let extras: Vec<Extra> =
         sqlx::query_as("SELECT id, name, kcal FROM extra WHERE day = ? ORDER BY id")
             .bind(day.to_string())
@@ -469,6 +558,24 @@ async fn get_day(
     Ok(Json(load_day(&state.pool, day).await?))
 }
 
+/// Get seven days in a row, starting with this one.
+#[utoipa::path(
+    get,
+    path = "/diet/days/{day}/week",
+    params(("day" = String, Path, format = Date)),
+    responses((status = 200, body = Vec<Day>))
+)]
+async fn get_next_days(
+    State(state): State<AppState>,
+    Path(day): Path<Date>,
+) -> Result<Json<Vec<Day>>, ApiError> {
+    let mut days = Vec::new();
+    for day in day.series(1.day()).take(7) {
+        days.push(load_day(&state.pool, day).await?);
+    }
+    Ok(Json(days))
+}
+
 #[derive(Deserialize, ToSchema)]
 struct NewStatus {
     status: Status,
@@ -496,9 +603,10 @@ async fn put_meal(
     if updated.rows_affected() > 0 {
         return Ok(StatusCode::NO_CONTENT);
     }
-    let planned = load_plan_for(&state.pool, day)
+    let planned = load_menu(&state.pool, day)
         .await?
-        .and_then(|p| p.into_meals_of(day).into_iter().find(|p| p.meal == meal))
+        .and_then(|menu| menu.meals.into_iter().find(|m| m.dish.meal == meal))
+        .map(|m| m.dish)
         .ok_or_else(|| ApiError::Invalid("Questo pasto non è nel piano di quel giorno.".into()))?;
     sqlx::query(
         "INSERT INTO meal_log (day, meal, status, planned) VALUES (?, ?, ?, ?) \
@@ -586,6 +694,63 @@ async fn delete_extra(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Debug, PartialEq, Eq, Serialize, ToSchema)]
+struct QuickExtra {
+    name: String,
+    kcal: i64,
+}
+
+/// The user's own usual extras first, most frequent first, then common ones to fill the list.
+/// `logged` has the newest first, and the newest calories count.
+fn quick_extras(logged: Vec<(String, i64)>) -> Vec<QuickExtra> {
+    let mut own: Vec<(QuickExtra, usize)> = Vec::new();
+    for (name, kcal) in logged {
+        let key = name.to_lowercase();
+        match own.iter_mut().find(|(e, _)| e.name.to_lowercase() == key) {
+            Some((_, times)) => *times += 1,
+            None => own.push((QuickExtra { name, kcal }, 1)),
+        }
+    }
+    let is_common = |name: &str| {
+        COMMON_EXTRAS
+            .iter()
+            .any(|(common, _)| common.to_lowercase() == name.to_lowercase())
+    };
+    // Something eaten once is not usual yet.
+    own.retain(|(extra, times)| *times > 1 || is_common(&extra.name));
+    own.sort_by_key(|(_, times)| std::cmp::Reverse(*times));
+
+    let common = COMMON_EXTRAS.map(|(name, kcal)| QuickExtra {
+        name: name.into(),
+        kcal,
+    });
+    let mut seen = HashSet::new();
+    own.into_iter()
+        .map(|(extra, _)| extra)
+        .chain(common)
+        .filter(|extra| seen.insert(extra.name.to_lowercase()))
+        .take(COMMON_EXTRAS.len())
+        .collect()
+}
+
+/// Get the usual extras, to add them with one tap.
+#[utoipa::path(
+    get,
+    path = "/diet/quick-extras",
+    responses((status = 200, body = Vec<QuickExtra>))
+)]
+async fn get_quick_extras(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<QuickExtra>>, ApiError> {
+    let logged = sqlx::query_as(
+        "SELECT name, kcal FROM extra WHERE name IS NOT NULL AND day >= ? ORDER BY day DESC, id DESC",
+    )
+    .bind((utc_today() - USUAL_DAYS.days()).to_string())
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(quick_extras(logged)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -624,6 +789,33 @@ mod tests {
         assert_needs(needs(man, 60.0, 165.0, 65.0, 60.0), 1660, 1500);
         // Needing less than the floor is no reason to eat more.
         assert_needs(needs(woman, 90.0, 145.0, 45.0, 40.0), 890, 890);
+    }
+
+    #[test]
+    fn quick_extras_learn_from_the_log() {
+        let logged = [
+            ("Tiramisù", 400),
+            ("gelato", 180),
+            ("Kebab", 700),
+            ("tiramisù", 350),
+            ("Gelato", 250),
+            ("Tiramisù", 350),
+        ];
+        let extras = quick_extras(logged.map(|(name, kcal)| (name.into(), kcal)).into());
+        assert_eq!(extras.len(), COMMON_EXTRAS.len());
+        let extra = |name: &str, kcal| QuickExtra {
+            name: name.into(),
+            kcal,
+        };
+        assert_eq!(
+            extras[..3],
+            [
+                extra("Tiramisù", 400),
+                extra("gelato", 180),
+                extra("Birra media", 200)
+            ]
+        );
+        assert!(extras.iter().all(|e| e.name != "Kebab"));
     }
 
     #[test]

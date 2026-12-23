@@ -205,6 +205,9 @@ async fn fill(api: &Router, pool: &SqlitePool, today: Date) -> Result<()> {
         if week == EMPTY_WEEK {
             continue;
         }
+        if weekday == 3 && week % 2 == 0 {
+            swap(api, day, "dinner").await?;
+        }
         log_meals(api, day, n, is_today).await?;
         if is_today {
             continue;
@@ -222,6 +225,27 @@ async fn fill(api: &Router, pool: &SqlitePool, today: Date) -> Result<()> {
             send(api, "POST", &format!("/diet/days/{day}/extras"), extra).await?;
         }
         log_training(api, day, n).await?;
+    }
+    swap(api, today + 1.day(), "lunch").await?;
+    start_shopping(api, today).await
+}
+
+/// Takes the first alternative.
+async fn swap(api: &Router, day: Date, meal: &str) -> Result<()> {
+    let path = format!("/diet/days/{day}/meals/{meal}");
+    let dishes = send(api, "GET", &format!("{path}/alternatives"), Value::Null).await?;
+    let dish = json!({ "name": dishes[0]["name"] });
+    send(api, "PUT", &format!("{path}/swap"), dish).await?;
+    Ok(())
+}
+
+/// Starts a shopping list, with a few things in the trolley.
+async fn start_shopping(api: &Router, today: Date) -> Result<()> {
+    let list = json!({ "starts_on": today, "days": 7 });
+    send(api, "PUT", "/diet/shopping", list).await?;
+    for food in ["Frutta di stagione", "Pane integrale", "Patate"] {
+        let bought = json!({ "food": food, "bought": true });
+        send(api, "PUT", "/diet/shopping/bought", bought).await?;
     }
     Ok(())
 }
