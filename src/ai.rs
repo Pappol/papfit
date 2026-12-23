@@ -19,6 +19,7 @@ use crate::{
     diet::{self, Body, Extra, Meal, Needs, PlannedMeal, Status},
     error::{ApiError, ErrorBody},
     report::{self, Report},
+    sleep::{self, Night},
     standard_training,
     training::{self, TrainingDay, TrainingPlan, Workout},
     weight::{self, Weight, check_not_future, utc_today},
@@ -141,6 +142,8 @@ struct LoggedDay {
     meals: Vec<LoggedMeal>,
     extras: Vec<Extra>,
     training: TrainingDay,
+    /// The night that ended on this day. Missing when it was not entered.
+    sleep: Option<Night>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -183,6 +186,7 @@ async fn get_context(
         let sunday = first + (7 * week + 6).days();
         reports.push(report::load(pool, sunday.min(today)).await?);
     }
+    let nights = sleep::load_nights(pool, first, today).await?;
     let mut days = Vec::new();
     for day in first.series(1.day()).take_while(|day| *day <= today) {
         let diet = diet::load_day(pool, day).await?;
@@ -201,6 +205,7 @@ async fn get_context(
                 .collect(),
             extras: diet.extras,
             training: training::load_day(pool, day).await?,
+            sleep: nights.iter().find(|night| night.day == day).copied(),
         });
     }
     let mut weight = weight::load(pool).await?;

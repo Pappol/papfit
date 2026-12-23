@@ -13,6 +13,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use crate::{
     AppState, diet,
     error::ApiError,
+    sleep::{self, SleepReport},
     training::{self, WorkoutStatus},
     weight::{self, WeightReport},
 };
@@ -55,6 +56,8 @@ pub struct Report {
     weight: Option<WeightReport>,
     diet: DietReport,
     training: TrainingReport,
+    /// Missing without a night in this week.
+    sleep: Option<SleepReport>,
 }
 
 /// Get the report of a week, from its Monday up to and including a day.
@@ -113,5 +116,6 @@ pub async fn load(pool: &SqlitePool, to: Date) -> anyhow::Result<Report> {
         weight: weight::report(pool, from, to).await?,
         diet,
         training,
+        sleep: sleep::report(pool, from, to).await?,
     })
 }

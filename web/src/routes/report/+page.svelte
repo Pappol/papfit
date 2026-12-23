@@ -4,8 +4,10 @@
 		addDays,
 		formatChange,
 		formatDay,
+		formatDuration,
 		formatKcal,
 		formatKg,
+		formatNumber,
 		today,
 		weekdayIndex
 	} from '#lib/format.ts';
@@ -33,9 +35,9 @@
 
 	const isEmpty = $derived.by(() => {
 		if (!report) return false;
-		const { weight, diet, training } = report;
+		const { weight, diet, training, sleep } = report;
 		const logged = diet.eaten_meals + diet.skipped_meals + diet.extras + training.minutes;
-		return !weight && logged === 0;
+		return !weight && !sleep && logged === 0;
 	});
 
 	const load = () =>
@@ -107,7 +109,7 @@
 	</div>
 
 	{#if report && !isEmpty}
-		{const { weight, diet, training } = $derived(report)}
+		{const { weight, diet, training, sleep } = $derived(report)}
 		<div class={{ stale: !current }}>
 			{#if weight}
 				<section>
@@ -156,6 +158,19 @@
 					{/if}
 				</dl>
 			</section>
+			{#if sleep}
+				<section>
+					<h2>Sonno</h2>
+					<dl>
+						{@render row('Media a notte', formatDuration(sleep.average_minutes))}
+						{@render row(
+							`Notti di almeno ${formatDuration(sleep.min_minutes)}`,
+							`${sleep.enough_nights} di ${sleep.nights}`
+						)}
+						{@render row('Soddisfazione media', `${formatNumber(sleep.average_quality)} su 5`)}
+					</dl>
+				</section>
+			{/if}
 		</div>
 	{/if}
 </div>

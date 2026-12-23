@@ -42,6 +42,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 #[sqlx(rename_all = "snake_case")]
 enum Kind {
     LogMeals,
+    LogSleep,
     WeeklyReport,
     WeighIn,
 }
@@ -55,6 +56,12 @@ impl Kind {
                 body: "Spunta quello che hai mangiato oggi e aggiungi gli extra.",
                 page: "/",
                 valid_for: Duration::from_secs(3 * 60 * 60),
+            },
+            Self::LogSleep => Message {
+                title: "Com'è andata la notte?",
+                body: "Segna quanto e come hai dormito.",
+                page: "/sleep",
+                valid_for: Duration::from_secs(4 * 60 * 60),
             },
             Self::WeeklyReport => Message {
                 title: "Il tuo report settimanale",
@@ -75,6 +82,12 @@ impl Kind {
     async fn is_done(self, pool: &SqlitePool, day: Date) -> Result<bool, sqlx::Error> {
         match self {
             Self::LogMeals => diet::is_day_logged(pool, day).await,
+            Self::LogSleep => {
+                sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sleep WHERE day = ?)")
+                    .bind(day.to_string())
+                    .fetch_one(pool)
+                    .await
+            }
             Self::WeeklyReport => Ok(false),
             Self::WeighIn => {
                 sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM weigh_in WHERE day = ?)")
