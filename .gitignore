@@ -2,6 +2,7 @@
 /data
 /backups
 .env
+/.failed-version
 *.db
 *.db-*
 node_modules

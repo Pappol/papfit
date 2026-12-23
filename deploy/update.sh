@@ -2,6 +2,8 @@
 # Updates Papfit to a given version, and goes back to the current one if the new one fails.
 #
 # Usage: deploy/update.sh 0.2.0
+#
+# Exits with 2 if the new version was tried and failed, and with 1 if nothing was changed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -26,6 +28,9 @@ echo "Backed up to $backup"
 use_version "$new"
 if docker compose up --detach --wait --wait-timeout 120; then
 	echo "Papfit is now version $new."
+	# Old images would slowly fill the card. Going back to one downloads it again.
+	docker image prune --all --force \
+		--filter label=org.opencontainers.image.source=https://github.com/Pappol/papfit >/dev/null || true
 	exit 0
 fi
 
@@ -36,4 +41,4 @@ use_version "$current"
 docker compose run --rm papfit restore "$backup"
 docker compose up --detach --wait --wait-timeout 120
 echo "Papfit is back on version $current, with the data from before the update." >&2
-exit 1
+exit 2

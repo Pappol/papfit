@@ -37,13 +37,13 @@ The API description is at `/api/openapi.json`. `cargo run -- --help` lists the o
 | `src/` | Server: API, database and backups |
 | `migrations/` | Database changes, applied when the server starts |
 | `web/` | Web app, built with SvelteKit and embedded in the server |
-| `deploy/` | Update script for the Raspberry Pi |
+| `deploy/` | Update scripts for the Raspberry Pi |
 
 ## Release
 
 Set the new version in `Cargo.toml`, run `cargo check` to update `Cargo.lock`, and merge that to `main`.
 GitHub Actions then tests it, publishes an arm64 image to `ghcr.io/pappol/papfit`, and creates the tag
-and the GitHub release. Don't create the release by hand, because an existing tag stops the image from
+and the GitHub release. A Raspberry Pi with automatic updates installs it within about 10 minutes. Don't create the release by hand, because an existing tag stops the image from
 being published.
 
 ## Licence
