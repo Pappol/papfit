@@ -37,12 +37,12 @@ pub fn router() -> OpenApiRouter<AppState> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, ToSchema)]
-struct WeighIn {
+pub struct WeighIn {
     #[schema(value_type = String, format = Date)]
-    day: Date,
+    pub day: Date,
     kg: f64,
     /// The smoothed weight, which hides daily changes in body water.
-    trend_kg: f64,
+    pub trend_kg: f64,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, ToSchema, sqlx::FromRow)]
@@ -62,12 +62,12 @@ pub struct Milestone {
 }
 
 #[derive(Serialize, ToSchema)]
-struct Weight {
+pub struct Weight {
     /// Oldest first.
-    weigh_ins: Vec<WeighIn>,
+    pub weigh_ins: Vec<WeighIn>,
     goal: Option<Goal>,
     /// Change of the trend per week over the last few weeks. Missing until there is enough data.
-    weekly_change_kg: Option<f64>,
+    pub weekly_change_kg: Option<f64>,
     /// When the trend reaches the goal at the current pace.
     #[schema(value_type = Option<String>, format = Date)]
     goal_forecast: Option<Date>,
@@ -78,16 +78,20 @@ struct Weight {
 /// Get all weigh-ins with their trend, the goal and the progress towards it.
 #[utoipa::path(get, path = "/weight", responses((status = 200, body = Weight)))]
 async fn get_weight(State(state): State<AppState>) -> Result<Json<Weight>, ApiError> {
-    let weigh_ins = trend(load_weigh_ins(&state.pool).await?);
-    let goal = load_goal(&state.pool).await?;
+    Ok(Json(load(&state.pool).await?))
+}
+
+pub async fn load(pool: &SqlitePool) -> Result<Weight, sqlx::Error> {
+    let weigh_ins = trend(load_weigh_ins(pool).await?);
+    let goal = load_goal(pool).await?;
     let weekly_change_kg = weekly_change(&weigh_ins);
-    Ok(Json(Weight {
+    Ok(Weight {
         goal,
         weekly_change_kg,
         goal_forecast: goal.and_then(|g| forecast(&weigh_ins, weekly_change_kg?, g.target_kg)),
         milestones: milestones(&weigh_ins, goal.map(|g| g.target_kg)),
         weigh_ins,
-    }))
+    })
 }
 
 #[derive(Deserialize, ToSchema)]

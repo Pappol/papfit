@@ -22,6 +22,7 @@ Anthropic's or Claude's name or logo in the interface.
   after a colon, in brackets or after "in data", because "il" and "dal" change before 8 and 11. Fixed terms:
   piano pasti (meal plan), extra, pesata (weigh-in), tendenza (trend), obiettivo (goal), traguardo
   (milestone), promemoria (reminder), segnare (to log), attività (workout or
-  training), piano attività (training plan), report settimanale (weekly report).
+  training), piano attività (training plan), report settimanale (weekly report), revisione (AI
+  review).
 
 Colours and shared classes are in `src/app.css`. Use its variables, never a colour of your own.

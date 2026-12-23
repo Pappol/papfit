@@ -38,11 +38,17 @@ export type PlannedMeal = {
 	items: { food: string; amount: string; kcal: number }[];
 };
 
+export type PlanOrigin = {
+	/** Why an AI model wrote the plan. Missing for standard plans. */
+	reason: string | null;
+	can_undo: boolean;
+};
+
 export type DietPlan = {
 	body: Body | null;
 	needs: { maintenance_kcal: number; target_kcal: number } | null;
 	/** The week starts on Monday. */
-	plan: { starts_on: string; target_kcal: number; week: PlannedMeal[][] } | null;
+	plan: ({ starts_on: string; target_kcal: number; week: PlannedMeal[][] } & PlanOrigin) | null;
 };
 
 export type MealStatus = 'eaten' | 'skipped';
@@ -65,7 +71,9 @@ export type Season = 'warm' | 'cold';
 export type Workout = { sport: Sport; name: string; minutes: number; steps: string[] };
 
 export type TrainingStatus = {
-	plan: { starts_on: string; level: number; season: Season; week: (Workout | null)[] } | null;
+	plan:
+		| ({ starts_on: string; level: number; season: Season; week: (Workout | null)[] } & PlanOrigin)
+		| null;
 	levels: number;
 	season: Season;
 	suggested_level: number | null;
@@ -192,6 +200,10 @@ export async function startStandardPlan(starts_on: string) {
 	await send('POST', '/diet/plan/standard', { starts_on });
 }
 
+export async function undoDietPlan(starts_on: string) {
+	await send('POST', '/diet/plan/undo', { starts_on });
+}
+
 export async function getDay(day: string): Promise<Day> {
 	return (await send('GET', `/diet/days/${day}`)).json();
 }
@@ -216,6 +228,10 @@ export async function getTrainingPlan(): Promise<TrainingStatus> {
 
 export async function startTrainingPlan(starts_on: string, level: number) {
 	await send('POST', '/training/plan/standard', { starts_on, level });
+}
+
+export async function undoTrainingPlan(starts_on: string) {
+	await send('POST', '/training/plan/undo', { starts_on });
 }
 
 export async function getTrainingDay(day: string): Promise<TrainingDay> {

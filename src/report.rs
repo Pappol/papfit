@@ -6,6 +6,7 @@ use axum::{
 };
 use jiff::{ToSpan, civil::Date};
 use serde::Serialize;
+use sqlx::SqlitePool;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -44,7 +45,7 @@ struct TrainingReport {
 }
 
 #[derive(Serialize, ToSchema)]
-struct Report {
+pub struct Report {
     /// The Monday that the week starts on.
     #[schema(value_type = String, format = Date)]
     from: Date,
@@ -67,12 +68,16 @@ async fn get_report(
     State(state): State<AppState>,
     Path(to): Path<Date>,
 ) -> Result<Json<Report>, ApiError> {
+    Ok(Json(load(&state.pool, to).await?))
+}
+
+pub async fn load(pool: &SqlitePool, to: Date) -> anyhow::Result<Report> {
     let from = training::monday_of(to)?;
     let mut diet = DietReport::default();
     let mut training = TrainingReport::default();
     let (mut kcal, mut target_kcal) = (0, 0);
     for day in from.series(1.day()).take_while(|day| *day <= to) {
-        let meals = diet::load_day(&state.pool, day).await?;
+        let meals = diet::load_day(pool, day).await?;
         let (eaten, skipped) = meals.count_logged();
         diet.planned_meals += meals.meals.len();
         diet.eaten_meals += eaten;
@@ -87,7 +92,7 @@ async fn get_report(
             target_kcal += target;
         }
 
-        let workouts = training::load_day(&state.pool, day).await?;
+        let workouts = training::load_day(pool, day).await?;
         if let Some(planned) = workouts.planned {
             training.planned += 1;
             training.done += i64::from(planned.status == Some(WorkoutStatus::Done));
@@ -102,11 +107,11 @@ async fn get_report(
     let average = |sum: i64| (diet.complete_days > 0).then(|| sum / diet.complete_days);
     diet.average_kcal = average(kcal);
     diet.average_target_kcal = average(target_kcal);
-    Ok(Json(Report {
+    Ok(Report {
         from,
         to,
-        weight: weight::report(&state.pool, from, to).await?,
+        weight: weight::report(pool, from, to).await?,
         diet,
         training,
-    }))
+    })
 }

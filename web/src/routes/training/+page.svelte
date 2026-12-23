@@ -4,10 +4,12 @@
 		getTrainingWeek,
 		logWorkout,
 		startTrainingPlan,
+		undoTrainingPlan,
 		type TrainingDay,
 		type TrainingStatus,
 		type WorkoutStatus
 	} from '#lib/api.ts';
+	import AiReason from '#lib/AiReason.svelte';
 	import { formatEffort, SPORT_NAMES, today, WEEKDAYS } from '#lib/format.ts';
 	import Problem from '#lib/Problem.svelte';
 	import { Task } from '#lib/task.svelte.ts';
@@ -18,7 +20,7 @@
 	const task = new Task();
 
 	const plan = $derived(loaded?.training.plan);
-	const newSeason = $derived(plan && plan.season !== loaded?.training.season);
+	const newSeason = $derived(plan && !plan.reason && plan.season !== loaded?.training.season);
 	const minutes = $derived(
 		loaded?.week.reduce(
 			(sum, { planned, sessions }) =>
@@ -83,6 +85,13 @@
 						Inizia il piano attività
 					</button>
 				</div>
+			{:else if plan.reason}
+				<AiReason
+					{plan}
+					busy={task.busy}
+					onundo={() => save(() => undoTrainingPlan(today()))}
+					onstandard={() => start(plan.level)}
+				/>
 			{:else}
 				{const { level } = $derived(plan)}
 				{const suggested = $derived(loaded.training.suggested_level)}

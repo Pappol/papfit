@@ -5,7 +5,7 @@ small Rust server with a SQLite database and a web app that installs on the phon
 
 Papfit is at an early stage. So far it has a weekly meal plan with a food log, a light training plan that
 follows the seasons, weight tracking with a smoothed trend, a goal and milestones, a weekly report and
-reminders. Reviews by an AI model come next.
+reminders. An AI model can review the progress and adjust both plans.
 
 > [!WARNING]
 > Papfit has no login. Run it on a private network such as [Tailscale](https://tailscale.com), and never
@@ -14,6 +14,21 @@ reminders. Reviews by an AI model come next.
 ## Install
 
 Follow [Set up Papfit on a Raspberry Pi](docs/raspberry-pi.md).
+
+## Review with Claude Code
+
+Every week or month, open [Claude Code](https://claude.com/claude-code) in a copy of this repository, on a
+computer that can open Papfit:
+
+```sh
+export PAPFIT_URL=https://<your Papfit address>
+claude "/papfit-review"
+```
+
+It reads your progress, asks how things went, and sends new plans that apply at once. Papfit refuses
+unsafe ones, shows why a plan changed, and can bring back the one before. Your data goes to Anthropic
+during a review, and stays out of this repository. The instructions are in
+[SKILL.md](.claude/skills/papfit-review/SKILL.md), and other tools can use the same API.
 
 ## Develop
 

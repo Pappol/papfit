@@ -9,7 +9,7 @@ use axum::{
 };
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
-use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, SqlitePool};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -29,6 +29,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(put_body))
         .routes(routes!(get_plan))
         .routes(routes!(create_standard_plan))
+        .routes(routes!(undo_plan))
         .routes(routes!(get_day))
         .routes(routes!(put_meal, delete_meal))
         .routes(routes!(add_extra))
@@ -38,15 +39,25 @@ pub fn router() -> OpenApiRouter<AppState> {
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(rename_all = "snake_case")]
-enum Sex {
+pub enum Sex {
     Female,
     Male,
+}
+
+impl Sex {
+    /// No plan goes below this without a doctor.
+    pub fn lowest_kcal(self) -> i64 {
+        match self {
+            Self::Female => 1200,
+            Self::Male => 1500,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(rename_all = "snake_case")]
-enum Activity {
+pub enum Activity {
     /// Mostly sitting.
     Low,
     /// Some walking, or light exercise one to three days a week.
@@ -68,26 +79,27 @@ impl Activity {
 
 /// What the energy needs depend on, besides weight and height.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, ToSchema, sqlx::FromRow)]
-struct Body {
-    sex: Sex,
+pub struct Body {
+    pub sex: Sex,
     birth_year: i16,
     activity: Activity,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, ToSchema)]
-struct Needs {
+pub struct Needs {
     /// Estimated energy to stay at the current weight.
-    maintenance_kcal: i64,
+    pub maintenance_kcal: i64,
     /// What to eat to lose weight at a moderate pace.
-    target_kcal: i64,
+    pub target_kcal: i64,
 }
 
 fn needs(body: Body, age: f64, height_cm: f64, kg: f64, target_kg: f64) -> Needs {
     // Mifflin-St Jeor.
-    let (constant, lowest) = match body.sex {
-        Sex::Female => (-161.0, 1200.0),
-        Sex::Male => (5.0, 1500.0),
+    let constant = match body.sex {
+        Sex::Female => -161.0,
+        Sex::Male => 5.0,
     };
+    let lowest = body.sex.lowest_kcal() as f64;
     let resting = 10.0 * kg + 6.25 * height_cm - 5.0 * age + constant;
     let maintenance = resting * body.activity.factor();
     let target = if kg > target_kg {
@@ -103,14 +115,14 @@ fn needs(body: Body, age: f64, height_cm: f64, kg: f64, target_kg: f64) -> Needs
     }
 }
 
-async fn load_body(pool: &SqlitePool) -> Result<Option<Body>, sqlx::Error> {
+pub async fn load_body(pool: &SqlitePool) -> Result<Option<Body>, sqlx::Error> {
     sqlx::query_as("SELECT sex, birth_year, activity FROM body")
         .fetch_optional(pool)
         .await
 }
 
 /// Missing until the body details, a weight and a goal are entered.
-async fn load_needs(pool: &SqlitePool) -> Result<Option<Needs>, sqlx::Error> {
+pub async fn load_needs(pool: &SqlitePool) -> Result<Option<Needs>, sqlx::Error> {
     let body = load_body(pool).await?;
     let goal = weight::load_goal(pool).await?;
     let kg = weight::latest_trend(pool).await?;
@@ -197,14 +209,21 @@ impl PlannedMeal {
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
-struct Plan {
+pub struct Plan {
     #[schema(format = Date)]
     starts_on: String,
-    target_kcal: i64,
+    pub target_kcal: i64,
     /// The meals of each day, starting on Monday.
     #[sqlx(json)]
     week: Vec<Vec<PlannedMeal>>,
+    /// Why an AI model wrote this plan. Missing for the standard plan.
+    reason: Option<String>,
+    /// Whether the plan before this one can be brought back.
+    can_undo: bool,
 }
+
+const PLAN_QUERY: &str =
+    "SELECT starts_on, target_kcal, week, reason, undo_id IS NOT NULL AS can_undo FROM diet_plan";
 
 impl Plan {
     fn into_meals_of(mut self, day: Date) -> Vec<PlannedMeal> {
@@ -218,13 +237,41 @@ impl Plan {
 }
 
 async fn load_plan_for(pool: &SqlitePool, day: Date) -> Result<Option<Plan>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT starts_on, target_kcal, week FROM diet_plan \
-         WHERE starts_on <= ? ORDER BY id DESC LIMIT 1",
-    )
+    sqlx::query_as(AssertSqlSafe(format!(
+        "{PLAN_QUERY} WHERE starts_on <= ? ORDER BY id DESC LIMIT 1"
+    )))
     .bind(day.to_string())
     .fetch_optional(pool)
     .await
+}
+
+pub async fn load_latest_plan(pool: &SqlitePool) -> Result<Option<Plan>, sqlx::Error> {
+    sqlx::query_as(AssertSqlSafe(format!(
+        "{PLAN_QUERY} ORDER BY id DESC LIMIT 1"
+    )))
+    .fetch_optional(pool)
+    .await
+}
+
+/// Saves a plan written by an AI model, which can be undone.
+pub async fn save_ai_plan(
+    pool: &SqlitePool,
+    starts_on: Date,
+    target_kcal: i64,
+    week: &[Vec<PlannedMeal>],
+    reason: &str,
+) -> anyhow::Result<()> {
+    sqlx::query(
+        "INSERT INTO diet_plan (starts_on, target_kcal, week, reason, undo_id) \
+         VALUES (?, ?, ?, ?, (SELECT max(id) FROM diet_plan))",
+    )
+    .bind(starts_on.to_string())
+    .bind(target_kcal)
+    .bind(serde_json::to_string(week)?)
+    .bind(reason)
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 #[derive(Serialize, ToSchema)]
@@ -238,23 +285,43 @@ struct DietPlan {
 /// Get the current meal plan and today's energy needs.
 #[utoipa::path(get, path = "/diet/plan", responses((status = 200, body = DietPlan)))]
 async fn get_plan(State(state): State<AppState>) -> Result<Json<DietPlan>, ApiError> {
-    let plan = sqlx::query_as(
-        "SELECT starts_on, target_kcal, week FROM diet_plan ORDER BY id DESC LIMIT 1",
-    )
-    .fetch_optional(&state.pool)
-    .await?;
     Ok(Json(DietPlan {
         body: load_body(&state.pool).await?,
         needs: load_needs(&state.pool).await?,
-        plan,
+        plan: load_latest_plan(&state.pool).await?,
     }))
 }
 
 #[derive(Deserialize, ToSchema)]
-struct NewStandardPlan {
+pub struct PlanStart {
     /// Today, in the user's time zone.
     #[schema(value_type = String, format = Date)]
-    starts_on: Date,
+    pub starts_on: Date,
+}
+
+/// Bring back the plan before the newest one. The plan that is undone keeps its days.
+#[utoipa::path(
+    post,
+    path = "/diet/plan/undo",
+    responses((status = 204), (status = 422, body = ErrorBody))
+)]
+async fn undo_plan(
+    State(state): State<AppState>,
+    Json(PlanStart { starts_on }): Json<PlanStart>,
+) -> Result<StatusCode, ApiError> {
+    check_not_future(starts_on)?;
+    let inserted = sqlx::query(
+        "INSERT INTO diet_plan (starts_on, target_kcal, week, reason, undo_id) \
+         SELECT ?, target_kcal, week, reason, undo_id FROM diet_plan \
+         WHERE id = (SELECT undo_id FROM diet_plan ORDER BY id DESC LIMIT 1)",
+    )
+    .bind(starts_on.to_string())
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(ApiError::Invalid("Non c'è un piano precedente.".into()));
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Start the standard week, with portions that fit the current energy needs.
@@ -265,7 +332,7 @@ struct NewStandardPlan {
 )]
 async fn create_standard_plan(
     State(state): State<AppState>,
-    Json(NewStandardPlan { starts_on }): Json<NewStandardPlan>,
+    Json(PlanStart { starts_on }): Json<PlanStart>,
 ) -> Result<StatusCode, ApiError> {
     check_not_future(starts_on)?;
     let needs = load_needs(&state.pool).await?.ok_or_else(|| {
@@ -284,7 +351,7 @@ async fn create_standard_plan(
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(rename_all = "snake_case")]
-enum Status {
+pub enum Status {
     /// Eaten as planned.
     Eaten,
     Skipped,
@@ -319,10 +386,10 @@ pub async fn is_day_logged(pool: &SqlitePool, day: Date) -> Result<bool, sqlx::E
 #[derive(Serialize, ToSchema)]
 pub struct DayMeal {
     #[serde(flatten)]
-    planned: PlannedMeal,
-    kcal: i64,
+    pub planned: PlannedMeal,
+    pub kcal: i64,
     /// Missing until the meal is logged.
-    status: Option<Status>,
+    pub status: Option<Status>,
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]

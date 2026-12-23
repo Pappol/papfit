@@ -73,6 +73,17 @@ pub fn week(level: usize, season: Season) -> Vec<Option<Workout>> {
         .collect()
 }
 
+/// The level whose week is about as long.
+pub fn nearest_level(minutes: i64) -> usize {
+    (1..=LEVELS)
+        .min_by_key(|level| (week_minutes(*level) - minutes).abs())
+        .unwrap_or(1)
+}
+
+pub fn week_minutes(level: usize) -> i64 {
+    WEEKS[level - 1].iter().flatten().map(|slot| slot.1).sum()
+}
+
 fn workout(slot: Slot, minutes: i64, level: usize, season: Season) -> Workout {
     let steps = |lines: &[&str]| lines.iter().map(|line| (*line).to_owned()).collect();
     match (slot, season) {
@@ -124,20 +135,15 @@ mod tests {
 
     use super::*;
 
-    fn minutes(level: usize) -> i64 {
-        let week = week(level, Season::Cold);
-        week.iter().flatten().map(|w| w.minutes).sum()
-    }
-
     #[test]
     fn every_level_adds_a_little_and_keeps_a_rest_day() {
-        assert!(minutes(1) <= 90);
+        assert!(week_minutes(1) <= 90);
         for level in 1..=LEVELS {
             let week = week(level, Season::Warm);
             assert_eq!(week.len(), 7);
             assert!(week.contains(&None));
             if level > 1 {
-                let added = minutes(level) - minutes(level - 1);
+                let added = week_minutes(level) - week_minutes(level - 1);
                 assert!((15..=60).contains(&added), "level {level} adds {added}");
             }
         }
