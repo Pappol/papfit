@@ -44,7 +44,7 @@
 {/if}
 <main>{@render children()}</main>
 <footer>
-	{#if page.url.pathname !== '/status'}<a href="/status">Stato del server</a>{/if}
+	{#if page.url.pathname !== '/status'}<a href="/status">Impostazioni</a>{/if}
 </footer>
 
 <style>
@@ -100,7 +100,7 @@
 	}
 
 	nav a[aria-current] {
-		color: var(--text);
+		color: var(--secondary);
 		font-weight: 500;
 	}
 

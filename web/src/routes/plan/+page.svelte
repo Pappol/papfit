@@ -1,5 +1,11 @@
 <script lang="ts">
-	import { getDietPlan, startStandardPlan, type DietPlan, type PlannedMeal } from '#lib/api.ts';
+	import {
+		getDietPlan,
+		startStandardPlan,
+		undoDietPlan,
+		type DietPlan,
+		type PlannedMeal
+	} from '#lib/api.ts';
 	import BodyForm from '#lib/BodyForm.svelte';
 	import {
 		formatDate,
@@ -11,6 +17,7 @@
 		weekdayIndex
 	} from '#lib/format.ts';
 	import Icon from '#lib/Icon.svelte';
+	import AiReason from '#lib/AiReason.svelte';
 	import MealItems from '#lib/MealItems.svelte';
 	import Problem from '#lib/Problem.svelte';
 	import { Task } from '#lib/task.svelte.ts';
@@ -24,6 +31,7 @@
 	const ADJUST_FROM_KCAL = 50;
 	const outdated = $derived(
 		diet?.plan &&
+			!diet.plan.reason &&
 			diet.needs &&
 			Math.abs(diet.plan.target_kcal - diet.needs.target_kcal) >= ADJUST_FROM_KCAL
 	);
@@ -36,6 +44,12 @@
 	const start = () =>
 		task.run(async () => {
 			await startStandardPlan(today());
+			diet = await getDietPlan();
+		});
+
+	const undo = () =>
+		task.run(async () => {
+			await undoDietPlan(today());
 			diet = await getDietPlan();
 		});
 
@@ -65,7 +79,9 @@
 		{#if diet}
 			{#if diet.needs}
 				<p class="figure">
-					{formatNumber(Math.round(diet.needs.target_kcal))} <small>kcal al giorno</small>
+					{formatNumber(
+						Math.round(diet.plan?.reason ? diet.plan.target_kcal : diet.needs.target_kcal)
+					)} <small>kcal al giorno</small>
 				</p>
 				<p class="prose">
 					Consumi circa {formatKcal(diet.needs.maintenance_kcal)} al giorno, una stima basata su peso,
@@ -98,6 +114,10 @@
 						{diet.plan ? 'Adatta il piano' : 'Inizia il piano standard'}
 					</button>
 				</div>
+			{/if}
+
+			{#if diet.plan?.reason}
+				<AiReason plan={diet.plan} busy={task.busy} onundo={undo} onstandard={start} />
 			{/if}
 
 			{#if !diet.body || editingBody}
@@ -200,7 +220,7 @@
 		margin-left: 0.625rem;
 		padding: 0.125rem 0.5rem;
 		border-radius: 0.375rem;
-		background: var(--text);
+		background: var(--secondary);
 		color: var(--background);
 		font-size: 0.75rem;
 	}

@@ -7,12 +7,13 @@ use axum::{
 };
 use jiff::{ToSpan, civil::Date};
 use serde::{Deserialize, Serialize};
-use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, SqlitePool};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     AppState,
+    diet::PlanStart,
     error::{ApiError, ErrorBody},
     standard_training::{self, LEVELS},
     weight::{self, check_not_future, check_range, utc_today},
@@ -26,6 +27,7 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(get_plan))
         .routes(routes!(create_standard_plan))
+        .routes(routes!(undo_plan))
         .routes(routes!(get_week))
         .routes(routes!(get_day))
         .routes(routes!(put_planned, delete_planned))
@@ -82,25 +84,104 @@ pub struct Workout {
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
-struct TrainingPlan {
+pub struct TrainingPlan {
     #[schema(format = Date)]
     starts_on: String,
-    /// From 1, the easiest.
+    /// From 1, the easiest. For a plan by an AI model, the closest one.
     level: i64,
     season: Season,
     /// One workout or null for each day, starting on Monday.
     #[sqlx(json)]
     week: Vec<Option<Workout>>,
+    /// Why an AI model wrote this plan. Missing for standard plans.
+    reason: Option<String>,
+    /// Whether the plan before this one can be brought back.
+    can_undo: bool,
 }
 
-async fn load_plan_for(pool: &SqlitePool, day: Date) -> Result<Option<TrainingPlan>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT starts_on, level, season, week FROM training_plan \
-         WHERE starts_on <= ? ORDER BY id DESC LIMIT 1",
-    )
+impl TrainingPlan {
+    pub fn minutes(&self) -> i64 {
+        self.week.iter().flatten().map(|w| w.minutes).sum()
+    }
+}
+
+const PLAN_QUERY: &str = "SELECT starts_on, level, season, week, reason, \
+    undo_id IS NOT NULL AS can_undo FROM training_plan";
+
+pub async fn load_plan_for(
+    pool: &SqlitePool,
+    day: Date,
+) -> Result<Option<TrainingPlan>, sqlx::Error> {
+    sqlx::query_as(AssertSqlSafe(format!(
+        "{PLAN_QUERY} WHERE starts_on <= ? ORDER BY id DESC LIMIT 1"
+    )))
     .bind(day.to_string())
     .fetch_optional(pool)
     .await
+}
+
+pub async fn load_latest_plan(pool: &SqlitePool) -> Result<Option<TrainingPlan>, sqlx::Error> {
+    sqlx::query_as(AssertSqlSafe(format!(
+        "{PLAN_QUERY} ORDER BY id DESC LIMIT 1"
+    )))
+    .fetch_optional(pool)
+    .await
+}
+
+/// The newest plan that the user chose, rather than an AI model.
+pub async fn load_chosen_plan(pool: &SqlitePool) -> Result<Option<TrainingPlan>, sqlx::Error> {
+    sqlx::query_as(AssertSqlSafe(format!(
+        "{PLAN_QUERY} WHERE reason IS NULL ORDER BY id DESC LIMIT 1"
+    )))
+    .fetch_optional(pool)
+    .await
+}
+
+/// Saves a plan written by an AI model, which can be undone.
+pub async fn save_ai_plan(
+    pool: &SqlitePool,
+    starts_on: Date,
+    week: &[Option<Workout>],
+    reason: &str,
+) -> anyhow::Result<()> {
+    let minutes = week.iter().flatten().map(|w| w.minutes).sum();
+    sqlx::query(
+        "INSERT INTO training_plan (starts_on, level, season, week, reason, undo_id) \
+         VALUES (?, ?, ?, ?, ?, (SELECT max(id) FROM training_plan))",
+    )
+    .bind(starts_on.to_string())
+    .bind(standard_training::nearest_level(minutes) as i64)
+    .bind(standard_training::season(starts_on))
+    .bind(serde_json::to_string(week)?)
+    .bind(reason)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Bring back the plan before the newest one. The plan that is undone keeps its days.
+#[utoipa::path(
+    post,
+    path = "/training/plan/undo",
+    responses((status = 204), (status = 422, body = ErrorBody))
+)]
+async fn undo_plan(
+    State(state): State<AppState>,
+    Json(PlanStart { starts_on }): Json<PlanStart>,
+) -> Result<StatusCode, ApiError> {
+    check_not_future(starts_on)?;
+    let inserted = sqlx::query(
+        "INSERT INTO training_plan (starts_on, level, season, week, reason, undo_id) \
+         SELECT ?, level, season, week, reason, undo_id FROM training_plan \
+         WHERE id = (SELECT undo_id FROM training_plan ORDER BY id DESC LIMIT 1)",
+    )
+    .bind(starts_on.to_string())
+    .execute(&state.pool)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(ApiError::Invalid("Non c'è un piano precedente.".into()));
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn load_planned(pool: &SqlitePool, day: Date) -> Result<Option<Workout>, sqlx::Error> {
@@ -123,11 +204,7 @@ struct TrainingStatus {
 /// Get the current training plan.
 #[utoipa::path(get, path = "/training/plan", responses((status = 200, body = TrainingStatus)))]
 async fn get_plan(State(state): State<AppState>) -> Result<Json<TrainingStatus>, ApiError> {
-    let plan: Option<TrainingPlan> = sqlx::query_as(
-        "SELECT starts_on, level, season, week FROM training_plan ORDER BY id DESC LIMIT 1",
-    )
-    .fetch_optional(&state.pool)
-    .await?;
+    let plan = load_latest_plan(&state.pool).await?;
     let suggested_level = match &plan {
         Some(plan) => suggest_level(&state.pool, plan).await?,
         None => None,
@@ -143,7 +220,11 @@ async fn get_plan(State(state): State<AppState>) -> Result<Json<TrainingStatus>,
 async fn suggest_level(pool: &SqlitePool, plan: &TrainingPlan) -> anyhow::Result<Option<i64>> {
     // Today is not over yet.
     let from = utc_today() - REVIEW_DAYS.days();
-    if plan.level >= LEVELS as i64 || plan.starts_on.parse::<Date>()? > from {
+    // An AI model decides about its own plans.
+    if plan.reason.is_some()
+        || plan.level >= LEVELS as i64
+        || plan.starts_on.parse::<Date>()? > from
+    {
         return Ok(None);
     }
     let (mut planned, mut done) = (0, 0);
@@ -214,7 +295,7 @@ pub struct DayWorkout {
 #[derive(Serialize, ToSchema)]
 pub struct Session {
     id: i64,
-    sport: Sport,
+    pub sport: Sport,
     pub minutes: i64,
     pub kcal: Option<i64>,
 }

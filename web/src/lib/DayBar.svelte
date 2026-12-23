@@ -105,7 +105,7 @@
 	}
 
 	.extra {
-		background: var(--blue);
+		background: var(--secondary);
 	}
 
 	.planned {

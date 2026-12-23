@@ -145,7 +145,7 @@
 	}
 
 	.switch input:checked {
-		background: var(--text);
+		background: var(--secondary);
 	}
 
 	.switch input:checked::before {
@@ -178,7 +178,7 @@
 
 	.day:has(:checked) {
 		background: var(--subtle);
-		box-shadow: inset 0 0 0 1px var(--text);
+		box-shadow: inset 0 0 0 1.5px var(--secondary);
 		color: var(--text);
 		font-weight: 500;
 	}

@@ -9,6 +9,18 @@
 		<link rel="manifest" href="/manifest.webmanifest" />
 		<link rel="icon" href="/icon.svg" type="image/svg+xml" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+		<script>
+			// Runs before the first paint, so that the page never flashes in the other mode.
+			window.applyTheme = () => {
+				const theme = localStorage.getItem('theme');
+				document.documentElement.dataset.theme = theme ?? '';
+				for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+					const mode = theme ?? (meta.media.includes('dark') ? 'dark' : 'light');
+					meta.content = mode === 'dark' ? '#141413' : '#faf9f5';
+				}
+			};
+			window.applyTheme();
+		</script>
 		%sveltekit.head%
 	</head>
 	<body>
