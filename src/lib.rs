@@ -5,6 +5,7 @@ pub mod db;
 mod diet;
 mod error;
 mod example;
+mod foods;
 mod origin;
 mod patterns;
 pub mod push;

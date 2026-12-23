@@ -13,6 +13,7 @@ RUN mkdir src && echo 'fn main() {}' > src/main.rs && touch src/lib.rs \
 	&& cargo build --release --locked && rm -r src
 COPY build.rs ./
 COPY migrations migrations
+COPY foods foods
 COPY src src
 COPY --from=web /web/build web/build
 RUN touch src/main.rs src/lib.rs && cargo build --release --locked && mkdir /data

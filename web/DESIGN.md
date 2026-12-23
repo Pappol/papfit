@@ -25,6 +25,7 @@ Anthropic's or Claude's name or logo in the interface.
 - **Numbers before sentences:** put figures in `.stats` or beside a `Meter`, not in a paragraph. Explanations are
   short and come last, or wait in a closed `details`. Medical warnings and anything that loses data stay visible.
 - **Controls:** at least 44 px high. One filled `.primary` button per form; everything else is `.quiet`.
+  Searching a food is always open, because it is the quickest way to log an extra without knowing its calories.
   Usual extras are outlined buttons that wrap, because each one adds itself with a single tap. Forms that are
   not needed on every visit open from a button. Never move what was just tapped.
 - **Errors:** requests of a page go through `Task`, and `Problem` shows what failed and tries it again.
@@ -33,7 +34,7 @@ Anthropic's or Claude's name or logo in the interface.
 - **Italian:** all visible text is Italian, written where it is used, and addresses the user as "tu". Avoid
   wording that depends on the user's gender. Numbers and dates go through `src/lib/format.ts`. Put a date
   after a colon, in brackets or after "in data", because "il" and "dal" change before 8 and 11. Fixed terms:
-  piano pasti (meal plan), extra, lista della spesa (shopping list), cambiare piatto (to swap a meal),
+  piano pasti (meal plan), extra, alimento (a food to search), lista della spesa (shopping list), cambiare piatto (to swap a meal),
   alternative (dishes to swap with), pesata (weigh-in), tendenza (trend), obiettivo (goal), traguardo
   (milestone), promemoria (reminder), segnare (to log), attività (workout or training), notte (night,
   named by the day it ends on), soddisfazione (how good the sleep felt), piano attività (training plan),
