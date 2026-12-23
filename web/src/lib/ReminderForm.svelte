@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { errorMessage, saveReminder, type Reminder, type Schedule } from '#lib/api.ts';
+	import Icon from '#lib/Icon.svelte';
 
 	let { reminder }: { reminder: Reminder } = $props();
 
@@ -27,18 +28,27 @@
 	};
 	const texts = $derived(TEXTS[reminder.kind]);
 
+	const id = $props.id();
 	const DAYS = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
 
 	// The form starts from the saved schedule, and then belongs to the user.
 	// svelte-ignore state_referenced_locally
 	const { kind, ...initial } = reminder;
-	let stored: Schedule = initial;
+	let stored = $state.raw<Schedule>(initial);
+	let open = $state(false);
 	let enabled = $state(initial.enabled);
 	let time = $state(initial.time);
 	let weekdays = $state(initial.weekdays);
 	let saving = $state(false);
 	let saved = $state(false);
 	let error = $state('');
+
+	/** What is saved, not what is being typed. */
+	const summary = $derived.by(() => {
+		const { weekdays, time } = stored;
+		const days = [...weekdays].sort().map((day) => DAYS[day - 1]);
+		return `${days.length === 7 ? 'Ogni giorno' : days.join(', ')}, ${time}`;
+	});
 
 	async function save(schedule: Schedule) {
 		saving = true;
@@ -68,9 +78,22 @@
 </script>
 
 <form onsubmit={submit} oninput={() => (saved = false)}>
-	<label class="switch">
-		<h2>{texts.title}</h2>
-		<span>{enabled ? 'Attivo' : 'Disattivato'}</span>
+	<div class="head">
+		<h2>
+			<button
+				type="button"
+				aria-expanded={open && enabled}
+				aria-controls={id}
+				disabled={!enabled}
+				onclick={() => (open = !open)}
+			>
+				{texts.title}
+				<span class="about">
+					{enabled ? summary : 'Disattivato'}
+					{#if enabled}<Icon name="down" size={14} />{/if}
+				</span>
+			</button>
+		</h2>
 		<input
 			type="checkbox"
 			role="switch"
@@ -79,13 +102,13 @@
 			bind:checked={enabled}
 			onchange={toggle}
 		/>
-	</label>
-	{#if enabled}
+	</div>
+	<div class="details" {id} hidden={!open || !enabled}>
 		<p class="prose">{texts.note}</p>
 		<fieldset>
 			<legend>Giorni</legend>
 			{#each DAYS as day, i (day)}
-				<label class="day">
+				<label class="tile">
 					<input type="checkbox" value={i + 1} bind:group={weekdays} />
 					{day}
 				</label>
@@ -99,15 +122,16 @@
 			<button class="primary" disabled={saving}>Salva</button>
 			{#if saved}<p class="muted" role="status">Salvato.</p>{/if}
 		</div>
-	{/if}
+	</div>
 	{#if error}<p class="danger" role="alert">{error}</p>{/if}
 </form>
 
 <style>
-	form {
+	.details:not([hidden]) {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 1rem;
+		padding-block: 0.5rem 1.25rem;
 	}
 
 	p,
@@ -115,31 +139,58 @@
 		margin: 0;
 	}
 
-	.switch {
+	.head {
 		display: flex;
 		align-items: center;
 		gap: 0.75rem;
-		min-height: 2.75rem;
 	}
 
 	h2 {
-		margin-right: auto;
-		color: var(--text);
+		flex: 1;
 	}
 
-	.switch input {
+	h2 button {
+		width: 100%;
+		padding: 0.875rem 0;
+		font-size: 1.0625rem;
+		letter-spacing: 0;
+		opacity: 1;
+		text-align: left;
+	}
+
+	.about {
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
+		margin-top: 0.125rem;
+		color: var(--text-muted);
+		font-size: 0.875rem;
+		font-weight: 400;
+	}
+
+	.about :global(svg) {
+		transition: transform 150ms;
+	}
+
+	[aria-expanded='true'] .about :global(svg) {
+		transform: rotate(180deg);
+	}
+
+	/* The clear border around the switch makes the area to tap as high as other controls. */
+	.head input {
 		flex: none;
 		width: 3.25rem;
-		height: 2rem;
+		height: 2.75rem;
 		margin: 0;
 		padding: 0.1875rem;
-		border: 0;
-		border-radius: 1rem;
-		background: var(--control);
+		border: solid transparent;
+		border-width: 0.375rem 0;
+		border-radius: 1rem / 1.375rem;
+		background: var(--control) padding-box;
 		cursor: pointer;
 	}
 
-	.switch input::before {
+	.head input::before {
 		display: block;
 		width: 1.625rem;
 		height: 1.625rem;
@@ -149,11 +200,11 @@
 		transition: translate 150ms;
 	}
 
-	.switch input:checked {
-		background: var(--secondary);
+	.head input:checked {
+		background: var(--secondary) padding-box;
 	}
 
-	.switch input:checked::before {
+	.head input:checked::before {
 		translate: 1.25rem;
 	}
 
@@ -171,36 +222,6 @@
 		padding: 0;
 		color: var(--text-muted);
 		font-size: 0.875rem;
-	}
-
-	.day {
-		position: relative;
-		display: grid;
-		place-items: center;
-		min-height: 2.75rem;
-		border-radius: 0.625rem;
-	}
-
-	.day:has(:checked) {
-		background: var(--subtle);
-		box-shadow: inset 0 0 0 1.5px var(--secondary);
-		color: var(--text);
-		font-weight: 500;
-	}
-
-	.day:has(:focus-visible) {
-		outline: 2px solid var(--text);
-		outline-offset: 2px;
-	}
-
-	/* The whole tile is the button, so the box itself covers it invisibly. */
-	.day input {
-		position: absolute;
-		inset: 0;
-		height: 100%;
-		margin: 0;
-		opacity: 0;
-		cursor: pointer;
 	}
 
 	.end {

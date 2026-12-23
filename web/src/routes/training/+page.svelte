@@ -3,15 +3,14 @@
 		getTrainingPlan,
 		getTrainingWeek,
 		logWorkout,
-		startTrainingPlan,
-		undoTrainingPlan,
 		type TrainingDay,
 		type TrainingStatus,
 		type WorkoutStatus
 	} from '#lib/api.ts';
-	import AiReason from '#lib/AiReason.svelte';
 	import { formatEffort, SPORT_NAMES, today, WEEKDAYS } from '#lib/format.ts';
+	import LinkRow from '#lib/LinkRow.svelte';
 	import Problem from '#lib/Problem.svelte';
+	import { isNewSeason } from '#lib/plans.ts';
 	import { Task } from '#lib/task.svelte.ts';
 	import WeekBars from '#lib/WeekBars.svelte';
 	import WorkoutRow from '#lib/WorkoutRow.svelte';
@@ -20,7 +19,14 @@
 	const task = new Task();
 
 	const plan = $derived(loaded?.training.plan);
-	const newSeason = $derived(plan && !plan.reason && plan.season !== loaded?.training.season);
+	/** Something new to decide about the plan. */
+	const news = $derived.by(() => {
+		if (!loaded) return undefined;
+		const { training } = loaded;
+		if (isNewSeason(training)) return 'La stagione è cambiata: aggiorna il piano';
+		if (plan && !plan.reason && training.suggested_level)
+			return `Puoi passare al livello ${training.suggested_level}`;
+	});
 	const minutes = $derived(
 		loaded?.week.reduce(
 			(sum, { planned, sessions }) =>
@@ -43,8 +49,6 @@
 		});
 	}
 
-	const start = (level: number) => save(() => startTrainingPlan(today(), level));
-
 	const log = (day: string, status: WorkoutStatus | null, minutes?: number) =>
 		save(() => logWorkout(day, status, minutes));
 
@@ -63,7 +67,7 @@
 
 <div class="columns">
 	<div>
-		<h1>Attività</h1>
+		<h1 class="unseen">Attività, questa settimana</h1>
 
 		{#if loaded}
 			{#if plan || minutes}
@@ -74,59 +78,14 @@
 			{#if !plan}
 				<div class="start">
 					<p class="prose">
-						Poche attività brevi e gratuite: camminate ed esercizi a casa in inverno, anche la bici
-						da aprile a settembre. Si comincia con poco più di un'ora a settimana.
+						Poche attività brevi e gratuite, adatte alla stagione. Si comincia con poco più di
+						un'ora a settimana.
 					</p>
-					<p class="prose">
-						In caso di dolore al petto, problemi al cuore o alle articolazioni, chiedi prima al
-						medico.
-					</p>
-					<button class="primary" disabled={task.busy} onclick={() => start(1)}>
-						Inizia il piano attività
-					</button>
+					<a class="primary" href="/training/plan">Scegli il piano attività</a>
 				</div>
-			{:else if plan.reason}
-				<AiReason
-					{plan}
-					busy={task.busy}
-					onundo={() => save(() => undoTrainingPlan(today()))}
-					onstandard={() => start(plan.level)}
-				/>
-			{:else}
-				{const { level } = $derived(plan)}
-				{const suggested = $derived(loaded.training.suggested_level)}
+			{:else if news}
 				<div class="start">
-					{#if newSeason}
-						<p>
-							{loaded.training.season === 'warm'
-								? 'È la stagione giusta per la bici.'
-								: 'Con il freddo, le camminate prendono il posto della bici.'}
-						</p>
-						<button class="primary" disabled={task.busy} onclick={() => start(level)}>
-							Aggiorna il piano
-						</button>
-					{:else if suggested}
-						<p>
-							Nelle ultime due settimane hai completato quasi tutto il piano. Puoi fare un po' di
-							più.
-						</p>
-						<button class="primary" disabled={task.busy} onclick={() => start(suggested)}>
-							Passa al livello {suggested}
-						</button>
-					{/if}
-				</div>
-				<div class="level">
-					<span>Livello {level} di {loaded.training.levels}</span>
-					{#if level > 1}
-						<button class="quiet" disabled={task.busy} onclick={() => start(level - 1)}>
-							Più leggero
-						</button>
-					{/if}
-					{#if level < loaded.training.levels && (newSeason || !suggested)}
-						<button class="quiet" disabled={task.busy} onclick={() => start(level + 1)}>
-							Più impegnativo
-						</button>
-					{/if}
+					<LinkRow href="/training/plan" name={news} highlighted />
 				</div>
 			{/if}
 		{:else if !task.error}
@@ -136,11 +95,7 @@
 
 	{#if loaded && plan}
 		<div>
-			<h2>La tua settimana</h2>
-			<p class="prose">
-				Le calorie sono una stima e non aumentano quelle da mangiare. Le altre attività si
-				aggiungono da <a href="/">Oggi</a>.
-			</p>
+			<h2>Giorno per giorno</h2>
 			<ul>
 				{#each loaded.week as { day, planned, sessions }, i (day)}
 					{const label = $derived(day === today() ? 'Oggi' : WEEKDAYS[i])}
@@ -163,6 +118,10 @@
 					</li>
 				{/each}
 			</ul>
+			<p class="prose">
+				Le calorie sono una stima e non aumentano quelle da mangiare. Le altre attività si
+				aggiungono da <a href="/">Oggi</a>.
+			</p>
 		</div>
 	{/if}
 </div>
@@ -172,25 +131,8 @@
 		margin-top: 1.75rem;
 	}
 
-	.start:empty {
-		display: none;
-	}
-
-	.level {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0 1.25rem;
-		margin-top: 1.25rem;
-		font-size: 0.9375rem;
-	}
-
-	.level span {
-		margin-right: auto;
-	}
-
 	ul {
-		margin: 0;
+		margin: 0 0 1.25rem;
 		padding: 0;
 		list-style: none;
 	}

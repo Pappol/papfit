@@ -11,6 +11,7 @@
 		today,
 		weekdayIndex
 	} from '#lib/format.ts';
+	import Meter from '#lib/Meter.svelte';
 	import PeriodHeader from '#lib/PeriodHeader.svelte';
 	import Problem from '#lib/Problem.svelte';
 	import { Task } from '#lib/task.svelte.ts';
@@ -27,9 +28,9 @@
 	const inProgress = $derived(sunday > today());
 	const monday = $derived(addDays(sunday, -6));
 	const dates = $derived.by(() => {
-		const month = (day: string) => formatDay(day, { month: 'long' });
+		const month = (day: string) => formatDay(day, { month: 'short' });
 		const from = formatDay(monday, { day: 'numeric' });
-		const to = formatDay(sunday, { day: 'numeric', month: 'long' });
+		const to = formatDay(sunday, { day: 'numeric', month: 'short' });
 		return month(monday) === month(sunday) ? `${from} – ${to}` : `${from} ${month(monday)} – ${to}`;
 	});
 
@@ -39,6 +40,12 @@
 		const logged = diet.eaten_meals + diet.skipped_meals + diet.extras + training.minutes;
 		return !weight && !sleep && logged === 0;
 	});
+
+	const mealDetails = ({ planned_meals, skipped_meals, extras, extras_kcal }: Report['diet']) =>
+		[
+			...(planned_meals ? [`Saltati: ${skipped_meals}`] : []),
+			extras ? `Extra: ${extras}, ${formatKcal(extras_kcal)}` : 'Nessun extra'
+		].join(' · ');
 
 	const load = () =>
 		task.run(async () => {
@@ -61,18 +68,22 @@
 
 <Problem {task} />
 
-{#snippet row(name: string, value: string)}
-	<div class="row">
-		<dt>{name}</dt>
-		<dd>{value}</dd>
-	</div>
+{#snippet section(name: string, value: string, details: string, share?: [number, number])}
+	<section>
+		<div class="row">
+			<h2>{name}</h2>
+			<strong>{value}</strong>
+		</div>
+		{#if share}<Meter value={share[0]} max={share[1]} />{/if}
+		<p class="muted">{details}</p>
+	</section>
 {/snippet}
 
 <div class="columns">
 	<div>
 		<PeriodHeader
-			title="Report settimanale"
-			subtitle={inProgress ? `${dates}, in corso` : dates}
+			title={dates}
+			subtitle={inProgress ? 'Report settimanale, in corso' : 'Report settimanale'}
 			previousLabel="Settimana precedente"
 			nextLabel="Settimana successiva"
 			onprevious={() => show(addDays(sunday, -7))}
@@ -88,7 +99,11 @@
 					<p class="figure">
 						{formatChange(report.weight.change_kg)} <small>kg di tendenza</small>
 					</p>
-					<p class="prose">Rispetto all'ultima pesata prima di questa settimana.</p>
+					<p class="prose">
+						Ora {formatKg(report.weight.trend_kg)} kg{report.weight.to_goal_kg === null
+							? ''
+							: `, ${formatKg(report.weight.to_goal_kg)} kg dall'obiettivo`}.
+					</p>
 				{:else if report.weight}
 					<p class="figure">{formatKg(report.weight.trend_kg)} <small>kg di tendenza</small></p>
 					<p class="prose">Dalla prossima settimana vedrai anche la variazione.</p>
@@ -109,67 +124,42 @@
 	</div>
 
 	{#if report && !isEmpty}
-		{const { weight, diet, training, sleep } = $derived(report)}
+		{const { diet, training, sleep } = $derived(report)}
 		<div class={{ stale: !current }}>
-			{#if weight}
-				<section>
-					<h2>Peso</h2>
-					<dl>
-						{@render row('Tendenza', `${formatKg(weight.trend_kg)} kg`)}
-						{#if weight.to_goal_kg !== null}
-							{@render row("Mancano all'obiettivo", `${formatKg(weight.to_goal_kg)} kg`)}
-						{/if}
-					</dl>
-				</section>
+			{@render section(
+				'Pasti',
+				diet.planned_meals ? `${diet.eaten_meals} di ${diet.planned_meals}` : 'Nessun piano',
+				mealDetails(diet),
+				diet.planned_meals ? [diet.eaten_meals, diet.planned_meals] : undefined
+			)}
+			{#if diet.average_kcal !== null && diet.average_target_kcal !== null}
+				{@render section(
+					'Calorie al giorno',
+					formatKcal(diet.average_kcal),
+					`Obiettivo: ${formatKcal(diet.average_target_kcal)} · Giorni completi: ${diet.complete_days}`
+				)}
+			{:else if diet.planned_meals}
+				{@render section(
+					'Calorie al giorno',
+					'–',
+					'La media compare quando segni tutti i pasti di almeno un giorno.'
+				)}
 			{/if}
-			<section>
-				<h2>Pasti</h2>
-				<dl>
-					{#if diet.planned_meals}
-						{@render row('Mangiati dal piano', `${diet.eaten_meals} di ${diet.planned_meals}`)}
-						{@render row('Saltati', String(diet.skipped_meals))}
-					{/if}
-					{@render row(
-						'Extra',
-						diet.extras ? `${diet.extras}, ${formatKcal(diet.extras_kcal)}` : 'nessuno'
-					)}
-					{#if diet.average_kcal !== null && diet.average_target_kcal !== null}
-						{@render row('Media al giorno', formatKcal(diet.average_kcal))}
-						{@render row('Obiettivo al giorno', formatKcal(diet.average_target_kcal))}
-					{/if}
-				</dl>
-				{#if diet.planned_meals}
-					<p class="prose">
-						{diet.complete_days
-							? `La media conta solo i giorni con tutti i pasti segnati: ${diet.complete_days}.`
-							: 'La media compare quando segni tutti i pasti di almeno un giorno.'}
-					</p>
-				{/if}
-			</section>
-			<section>
-				<h2>Attività</h2>
-				<dl>
-					{#if training.planned}
-						{@render row('Fatte dal piano', `${training.done} di ${training.planned}`)}
-					{/if}
-					{@render row('Tempo totale', `${training.minutes} min`)}
-					{#if training.kcal}
-						{@render row('Consumo stimato', formatKcal(training.kcal))}
-					{/if}
-				</dl>
-			</section>
+			{@render section(
+				'Attività',
+				training.planned ? `${training.done} di ${training.planned}` : `${training.minutes} min`,
+				training.kcal
+					? `${training.minutes} min in tutto, circa ${formatKcal(training.kcal)}`
+					: `${training.minutes} min in tutto`,
+				training.planned ? [training.done, training.planned] : undefined
+			)}
 			{#if sleep}
-				<section>
-					<h2>Sonno</h2>
-					<dl>
-						{@render row('Media a notte', formatDuration(sleep.average_minutes))}
-						{@render row(
-							`Notti di almeno ${formatDuration(sleep.min_minutes)}`,
-							`${sleep.enough_nights} di ${sleep.nights}`
-						)}
-						{@render row('Soddisfazione media', `${formatNumber(sleep.average_quality)} su 5`)}
-					</dl>
-				</section>
+				{@render section(
+					`Notti di almeno ${formatDuration(sleep.min_minutes)}`,
+					`${sleep.enough_nights} di ${sleep.nights}`,
+					`${formatDuration(sleep.average_minutes)} di media, soddisfazione ${formatNumber(sleep.average_quality)} su 5`,
+					[sleep.enough_nights, sleep.nights]
+				)}
 			{/if}
 		</div>
 	{/if}
@@ -192,25 +182,26 @@
 		font-weight: 500;
 	}
 
-	dl {
-		margin: 0;
+	section {
+		padding-block: 1.25rem;
 	}
 
 	.row {
-		padding-block: 0.625rem;
+		margin-bottom: 0.5rem;
 	}
 
-	dt {
-		color: var(--text-muted);
-	}
-
-	dd {
+	h2 {
 		margin: 0;
-		font-weight: 500;
-		text-align: right;
 	}
 
-	dl + .prose {
-		margin-top: 0.75rem;
+	strong {
+		flex: none;
+		font-size: 1.125rem;
+		font-weight: 500;
+	}
+
+	section .muted {
+		margin-top: 0.5rem;
+		font-size: 0.9375rem;
 	}
 </style>

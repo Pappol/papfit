@@ -5,23 +5,72 @@
 	import '@fontsource-variable/lora/wght.css';
 	import '../app.css';
 	import { page } from '$app/state';
+	import type { ComponentProps } from 'svelte';
 	import Icon from '#lib/Icon.svelte';
 	import { refreshDevice } from '#lib/push.ts';
 	import { source } from '#lib/source.svelte.ts';
+	import Views from '#lib/Views.svelte';
 
-	const PAGES = [
+	type Tab = {
+		path: string;
+		name: string;
+		icon: ComponentProps<typeof Icon>['name'];
+		/** Shown at the top of its pages. */
+		views?: { path: string; name: string }[];
+		/** A page of this tab whose address does not start with the tab's own. */
+		other?: string;
+	};
+
+	const TABS: Tab[] = [
 		{ path: '/', name: 'Oggi', icon: 'today' },
-		{ path: '/plan', name: 'Pasti', icon: 'plan' },
-		{ path: '/training', name: 'Attività', icon: 'training' },
-		{ path: '/weight', name: 'Peso', icon: 'weight' },
-		{ path: '/status', name: 'Impostazioni', icon: 'settings' }
-	] as const;
+		{
+			path: '/plan',
+			name: 'Pasti',
+			icon: 'plan',
+			views: [
+				{ path: '/plan', name: 'Settimana' },
+				{ path: '/shopping', name: 'Spesa' },
+				{ path: '/plan/calories', name: 'Calorie' }
+			]
+		},
+		{
+			path: '/training',
+			name: 'Attività',
+			icon: 'training',
+			views: [
+				{ path: '/training', name: 'Settimana' },
+				{ path: '/training/plan', name: 'Piano' }
+			]
+		},
+		{
+			path: '/weight',
+			name: 'Progressi',
+			icon: 'weight',
+			views: [
+				{ path: '/weight', name: 'Peso' },
+				{ path: '/sleep', name: 'Sonno' },
+				{ path: '/report', name: 'Report' },
+				{ path: '/patterns', name: 'Abitudini' }
+			]
+		},
+		{
+			path: '/status',
+			name: 'Impostazioni',
+			icon: 'settings',
+			other: '/notifications'
+		}
+	];
 
-	/** Marks the tab of the open page. Reminders are part of the settings. */
-	function current(path: string) {
-		if (page.url.pathname === path) return 'page';
-		if (path === '/status' && page.url.pathname === '/notifications') return 'true';
-	}
+	const isOpen = (path: string) => page.url.pathname === path;
+	const contains = (path: string) => isOpen(path) || page.url.pathname.startsWith(`${path}/`);
+	/** The tab that the open page belongs to. */
+	const tab = $derived(
+		TABS.find(({ path, views = [], other }) =>
+			[path, ...views.map((view) => view.path), other].some((path) => path && contains(path))
+		)
+	);
+	/** Pages one level further down have a link back instead. */
+	const showsViews = $derived(tab?.views?.some((view) => isOpen(view.path)));
 
 	let { children } = $props();
 
@@ -36,8 +85,8 @@
 
 <nav>
 	<strong>Papfit</strong>
-	{#each PAGES as { path, name, icon } (path)}
-		<a href={path} aria-current={current(path)}>
+	{#each TABS as { path, name, icon } (path)}
+		<a href={path} aria-current={isOpen(path) ? 'page' : tab?.path === path ? 'true' : undefined}>
 			<Icon name={icon} />
 			{name}
 		</a>
@@ -46,7 +95,7 @@
 {#if source.isExample}
 	<p class="notice" role="status">
 		Dati di esempio.
-		{#if page.url.pathname !== '/status'}<a href="/status">Torna ai tuoi dati</a>{/if}
+		{#if !isOpen('/status/example')}<a href="/status/example">Torna ai tuoi dati</a>{/if}
 	</p>
 {/if}
 {#if notificationsLost}
@@ -55,7 +104,10 @@
 		<a href="/notifications" onclick={() => (notificationsLost = false)}>Riattivale</a>
 	</p>
 {/if}
-<main>{@render children()}</main>
+<main>
+	{#if tab?.views && showsViews}<Views label={tab.name} views={tab.views} />{/if}
+	{@render children()}
+</main>
 
 <style>
 	nav,
@@ -109,7 +161,8 @@
 		gap: 0.125rem;
 		min-height: 3.75rem;
 		color: var(--text-muted);
-		font-size: 0.6875rem;
+		/* The longest name has to fit a fifth of the narrowest phone. */
+		font-size: min(0.6875rem, 3vw);
 		text-decoration: none;
 	}
 

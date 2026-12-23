@@ -117,36 +117,6 @@
 		font-size: 0.875rem;
 	}
 
-	.tile {
-		position: relative;
-		display: grid;
-		place-items: center;
-		min-height: 2.75rem;
-		border-radius: 0.625rem;
-	}
-
-	.tile:has(:checked) {
-		background: var(--subtle);
-		box-shadow: inset 0 0 0 1.5px var(--secondary);
-		color: var(--text);
-		font-weight: 500;
-	}
-
-	.tile:has(:focus-visible) {
-		outline: 2px solid var(--text);
-		outline-offset: 2px;
-	}
-
-	/* The whole tile is the button, so the box itself covers it invisibly. */
-	.tile input {
-		position: absolute;
-		inset: 0;
-		height: 100%;
-		margin: 0;
-		opacity: 0;
-		cursor: pointer;
-	}
-
 	.buttons {
 		display: flex;
 		gap: 1.5rem;

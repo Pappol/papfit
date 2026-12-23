@@ -44,14 +44,17 @@
 		<p><strong>Hai raggiunto il tuo obiettivo</strong></p>
 	{/if}
 	{#if reached.length > 0}
-		<ul aria-label="Traguardi raggiunti">
-			{#each reached as m (m.kg)}
-				<li class="row">
-					<span><Icon name="check" size={18} />{lost(m)}</span>
-					<span class="muted">{formatDate(m.reached_on!)}</span>
-				</li>
-			{/each}
-		</ul>
+		<details>
+			<summary>Traguardi raggiunti: {reached.length} <Icon name="down" size={16} /></summary>
+			<ul>
+				{#each reached as m (m.kg)}
+					<li class="row">
+						<span><Icon name="check" size={18} />{lost(m)}</span>
+						<span class="muted">{formatDate(m.reached_on!)}</span>
+					</li>
+				{/each}
+			</ul>
+		</details>
 	{/if}
 </div>
 

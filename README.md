@@ -18,8 +18,9 @@ Follow [Set up Papfit on a Raspberry Pi](docs/raspberry-pi.md).
 
 ## Try it with example data
 
-Under **Impostazioni**, turn on **Dati di esempio** to fill every screen with twelve weeks of made-up data.
-It is kept in memory, apart from your own data, and is gone when you turn it off or the server restarts.
+Under **Impostazioni**, open **Dati di esempio** and turn it on to fill every screen with twelve weeks of
+made-up data. It is kept in memory, apart from your own data, and is gone when you turn it off or the server
+restarts.
 
 ## Review with Claude Code
 

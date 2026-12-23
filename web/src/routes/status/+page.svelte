@@ -1,15 +1,13 @@
 <script lang="ts">
-	import { getHealth, startExample, stopExample, type Health } from '#lib/api.ts';
-	import { formatTime, today } from '#lib/format.ts';
+	import { getHealth, type Health } from '#lib/api.ts';
+	import { formatTime } from '#lib/format.ts';
 	import Icon from '#lib/Icon.svelte';
-	import Problem from '#lib/Problem.svelte';
+	import LinkRow from '#lib/LinkRow.svelte';
 	import { source } from '#lib/source.svelte.ts';
-	import { Task } from '#lib/task.svelte.ts';
 	import ThemePicker from '#lib/ThemePicker.svelte';
 
 	let health = $state<Health>();
 	let failed = $state(false);
-	const task = new Task();
 
 	async function load() {
 		try {
@@ -25,13 +23,6 @@
 		if (document.visibilityState === 'visible') load();
 	}
 
-	/** Loads the app again, because every page still holds the other data. */
-	const switchTo = (change: () => Promise<void>) =>
-		task.run(async () => {
-			await change();
-			location.assign('/');
-		});
-
 	load();
 </script>
 
@@ -41,46 +32,14 @@
 
 <h1>Impostazioni</h1>
 
-<Problem {task} />
-
-<section>
-	<h2>Promemoria</h2>
-	<p class="prose">
-		Scegli quando ricevere i promemoria e attiva le notifiche su questo dispositivo.
-	</p>
-	<p><a href="/notifications">Vai ai promemoria</a></p>
+<section class="links">
+	<LinkRow href="/notifications" name="Promemoria" />
+	<LinkRow href="/status/example" name="Dati di esempio" value={source.isExample ? 'Attivi' : ''} />
 </section>
 
 <section>
 	<h2>Aspetto</h2>
 	<ThemePicker />
-</section>
-
-<section>
-	<h2>Dati di esempio</h2>
-	{#if source.isExample}
-		<p class="prose">
-			Quello che vedi è inventato. I tuoi dati sono al sicuro, a parte. Quando torni ai tuoi dati,
-			l'esempio viene eliminato insieme a quello che hai segnato qui. Succede anche quando Papfit si
-			riavvia, per esempio per un aggiornamento.
-		</p>
-		<button class="primary" disabled={task.busy} onclick={() => switchTo(stopExample)}>
-			Torna ai tuoi dati
-		</button>
-	{:else}
-		<p class="prose">
-			Prova Papfit con dodici settimane di dati inventati: pasti, extra, attività, peso e sonno.
-			Puoi modificare tutto liberamente, perché i tuoi dati restano a parte. I promemoria continuano
-			a seguire i tuoi dati veri.
-		</p>
-		<button
-			class="quiet"
-			disabled={task.busy}
-			onclick={() => switchTo(() => startExample(today()))}
-		>
-			{task.busy ? 'Preparazione…' : 'Prova con dati di esempio'}
-		</button>
-	{/if}
 </section>
 
 <section>
@@ -121,6 +80,10 @@
 </section>
 
 <style>
+	.links > :global(* + *) {
+		border-top: 1px solid var(--border);
+	}
+
 	dl {
 		max-width: 32rem;
 		margin: 0;

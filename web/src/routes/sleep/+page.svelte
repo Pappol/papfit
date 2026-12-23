@@ -1,16 +1,14 @@
 <script lang="ts">
-	import { deleteNight, errorMessage, getSleep, saveSleepMinimum, type Sleep } from '#lib/api.ts';
+	import { errorMessage, getSleep, saveSleepMinimum, type Sleep } from '#lib/api.ts';
 	import {
 		addDays,
-		formatDate,
 		formatDuration,
 		formatNumber,
 		formatRest,
 		parseDuration,
-		SLEEP_QUALITIES,
 		today
 	} from '#lib/format.ts';
-	import Icon from '#lib/Icon.svelte';
+	import LinkRow from '#lib/LinkRow.svelte';
 	import Problem from '#lib/Problem.svelte';
 	import SleepChart from '#lib/SleepChart.svelte';
 	import SleepForm from '#lib/SleepForm.svelte';
@@ -29,7 +27,6 @@
 	let minimumError = $state('');
 
 	const night = $derived(sleep?.nights.find((n) => n.day === day));
-	const history = $derived(sleep?.nights.toReversed() ?? []);
 	/** The last seven days. */
 	const recent = $derived(sleep?.nights.filter((n) => n.day > addDays(currentDay, -7)) ?? []);
 	const enough = $derived(recent.filter((n) => n.minutes >= (sleep?.min_minutes ?? 0)).length);
@@ -46,13 +43,6 @@
 		await load();
 		editing = false;
 	}
-
-	const remove = (day: string) =>
-		task.run(async () => {
-			if (!confirm(`Eliminare la notte registrata in data ${formatDate(day)}?`)) return;
-			await deleteNight(day);
-			await refresh();
-		});
 
 	function editMinimum(current: number) {
 		hours = String(Math.floor(current / 60));
@@ -94,20 +84,26 @@
 
 <Problem {task} />
 
-<h1>Sonno</h1>
+<h1 class="unseen">Sonno, ultimi sette giorni</h1>
 
 {#if sleep}
 	<section class="top">
 		<div>
 			{#if recent.length}
 				<p class="figure">
-					{formatDuration(average(recent.map((n) => n.minutes)))} <small>in media</small>
+					{formatDuration(average(recent.map((n) => n.minutes)))}
 				</p>
-				<p class="prose">
-					Notti di almeno {formatDuration(sleep.min_minutes)} negli ultimi 7 giorni:
-					<strong>{enough} su {recent.length}</strong>. Soddisfazione media:
-					<strong>{formatNumber(average(recent.map((n) => n.quality)))} su 5</strong>.
-				</p>
+				<p class="muted">Media degli ultimi 7 giorni</p>
+				<dl class="stats">
+					<div>
+						<dt>Notti di almeno {formatDuration(sleep.min_minutes)}</dt>
+						<dd>{enough} su {recent.length}</dd>
+					</div>
+					<div>
+						<dt>Soddisfazione</dt>
+						<dd>{formatNumber(average(recent.map((n) => n.quality)))} su 5</dd>
+					</div>
+				</dl>
 			{:else}
 				<p class="prose">Segna una notte per vedere quanto e come dormi.</p>
 			{/if}
@@ -178,40 +174,12 @@
 			</form>
 			{#if minimumError}<p class="danger" role="alert">{minimumError}</p>{/if}
 		{/if}
-		<p class="prose">
-			Per gli adulti si consigliano almeno 7 ore. L'orario del promemoria si cambia in
-			<a href="/notifications">Promemoria</a>.
-		</p>
+		<p class="prose">Per gli adulti si consigliano almeno 7 ore.</p>
 	</section>
 
-	{#if history.length}
+	{#if sleep.nights.length}
 		<section>
-			<details>
-				<summary>Tutte le notti <Icon name="down" size={20} /></summary>
-				<table>
-					<thead>
-						<tr><th>Data</th><th>Sonno</th><th>Sodd.</th><th></th></tr>
-					</thead>
-					<tbody>
-						{#each history as entry (entry.day)}
-							<tr>
-								<td>{formatDate(entry.day)}</td>
-								<td>{formatDuration(entry.minutes)}</td>
-								<td>{SLEEP_QUALITIES[entry.quality - 1]}</td>
-								<td>
-									<button
-										class="quiet"
-										aria-label="Elimina {formatDate(entry.day)}"
-										onclick={() => remove(entry.day)}
-									>
-										Elimina
-									</button>
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</details>
+			<LinkRow href="/sleep/nights" name="Tutte le notti" value={String(sleep.nights.length)} />
 		</section>
 	{/if}
 {:else if !task.error}
@@ -231,18 +199,12 @@
 
 	/* Hours and minutes are longer than other figures, and must fit on one line of a phone. */
 	.figure {
-		margin-bottom: 1rem;
+		margin-bottom: 0.5rem;
 		font-size: 2.75rem;
 	}
 
 	.prose {
 		margin-bottom: 0;
-	}
-
-	.prose strong {
-		color: var(--text);
-		font-weight: 500;
-		white-space: nowrap;
 	}
 
 	.row h2 {
@@ -280,55 +242,6 @@
 		display: flex;
 		grid-column: 1 / -1;
 		gap: 1.5rem;
-	}
-
-	summary {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		min-height: 2.75rem;
-		font-weight: 500;
-		cursor: pointer;
-		list-style: none;
-	}
-
-	summary::-webkit-details-marker {
-		display: none;
-	}
-
-	details[open] summary :global(svg) {
-		rotate: 180deg;
-	}
-
-	table {
-		width: 100%;
-		max-width: 36rem;
-		border-collapse: collapse;
-		font-size: 0.9375rem;
-		font-variant-numeric: tabular-nums;
-	}
-
-	th,
-	td {
-		padding: 0;
-		border-bottom: 1px solid var(--border);
-		text-align: right;
-	}
-
-	th {
-		padding-block: 0.5rem;
-		color: var(--text-muted);
-		font-size: 0.875rem;
-		font-weight: 400;
-	}
-
-	th:first-child,
-	td:first-child {
-		text-align: left;
-	}
-
-	td button {
-		color: var(--text-muted);
 	}
 
 	@media (min-width: 56rem) {

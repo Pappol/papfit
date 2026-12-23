@@ -53,26 +53,29 @@
 	ontoggle={() => (open = !open)}
 	{onlog}
 >
-	<ol>
-		{#each workout.steps as step, i (i)}<li>{step}</li>{/each}
-	</ol>
-	{#if onlog && workout.status !== 'skipped'}
-		<form onsubmit={submit}>
-			<label>
-				Minuti effettivi
-				<input
-					type="text"
-					inputmode="numeric"
-					autocomplete="off"
-					required
-					placeholder={String(workout.done_minutes || workout.minutes)}
-					bind:value={text}
-				/>
-			</label>
-			<button class="primary">Salva</button>
-		</form>
-		{#if error}<p class="danger" role="alert">{error}</p>{/if}
-	{/if}
+	{#snippet children(skip)}
+		<ol>
+			{#each workout.steps as step, i (i)}<li>{step}</li>{/each}
+		</ol>
+		{#if onlog && workout.status !== 'skipped'}
+			<form onsubmit={submit}>
+				<label>
+					Minuti effettivi
+					<input
+						type="text"
+						inputmode="numeric"
+						autocomplete="off"
+						required
+						placeholder={String(workout.done_minutes || workout.minutes)}
+						bind:value={text}
+					/>
+				</label>
+				<button class="primary">Salva</button>
+			</form>
+			{#if error}<p class="danger" role="alert">{error}</p>{/if}
+		{/if}
+		{@render skip()}
+	{/snippet}
 </LogRow>
 
 <style>
@@ -92,7 +95,7 @@
 		display: flex;
 		align-items: end;
 		gap: 0.75rem;
-		margin-top: 1.25rem;
+		margin-block: 1.25rem 0.5rem;
 	}
 
 	label {
@@ -100,6 +103,6 @@
 	}
 
 	p {
-		margin: 0.75rem 0 0;
+		margin: 0;
 	}
 </style>

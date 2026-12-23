@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { getPatterns, type Pattern, type Patterns } from '#lib/api.ts';
 	import { formatDuration, formatKcal, formatNumber, today } from '#lib/format.ts';
+	import Icon from '#lib/Icon.svelte';
 	import Problem from '#lib/Problem.svelte';
 	import { Task } from '#lib/task.svelte.ts';
 
@@ -107,78 +108,75 @@
 	</div>
 {/snippet}
 
-<div class="columns">
-	<div>
-		<h1>Abitudini</h1>
-		{#if loaded}
+<h1 class="unseen">Abitudini</h1>
+
+{#if loaded}
+	{const minDays = $derived(loaded.min_days)}
+	{#if !different.length}
+		<p class="prose">
+			Per ora nessuna differenza chiara tra i tuoi giorni. Più ne segni, più è facile trovarne.
+		</p>
+	{/if}
+	{#each different as pattern (pattern.question)}
+		{const wording = $derived(wordings[pattern.question])}
+		{const isMore = $derived((pattern.with.average ?? 0) > (pattern.without.average ?? 0))}
+		<section>
+			<h2>{isMore ? wording.more : wording.less}</h2>
+			<p class="muted">{wording.measure}</p>
+			<dl>
+				{@render bar('with', pattern, wording)}
+				{@render bar('without', pattern, wording)}
+			</dl>
+		</section>
+	{/each}
+
+	{#if unclear.length || tooFew.length}
+		<section>
+			<details>
+				<summary>
+					Altri confronti: {unclear.length + tooFew.length}
+					<Icon name="down" size={16} />
+				</summary>
+				<ul>
+					{#each unclear as { question } (question)}
+						<li>{wordings[question].name}<small>Nessuna differenza chiara</small></li>
+					{/each}
+					{#each tooFew as pattern (pattern.question)}
+						{const wording = $derived(wordings[pattern.question])}
+						<li>
+							{wording.name}
+							<small>
+								Servono altri giorni.
+								{#each ['with', 'without'] as const as kind (kind)}
+									<span>
+										{wording[kind]}: {Math.min(pattern[kind].days, minDays)} di {minDays}
+									</span>
+								{/each}
+							</small>
+						</li>
+					{/each}
+				</ul>
+			</details>
+		</section>
+	{/if}
+
+	<section>
+		<details>
+			<summary>Come funziona <Icon name="down" size={16} /></summary>
 			<p class="prose">
 				Papfit confronta i tuoi giorni delle ultime 12 settimane e mostra solo le differenze che
-				difficilmente sono un caso.
+				difficilmente sono un caso. Per gli extra contano solo i giorni con tutti i pasti segnati,
+				anche come saltati.
 			</p>
 			<p class="prose">
 				Due cose che vanno insieme non sono per forza una la causa dell'altra. Per esempio, una
 				serata fuori può portare sia extra sia poco sonno.
 			</p>
-		{:else if !task.error}
-			<p class="muted">Caricamento…</p>
-		{/if}
-	</div>
-
-	{#if loaded}
-		{const minDays = $derived(loaded.min_days)}
-		<div>
-			{#each different as pattern (pattern.question)}
-				{const wording = $derived(wordings[pattern.question])}
-				{const isMore = $derived((pattern.with.average ?? 0) > (pattern.without.average ?? 0))}
-				<section>
-					<h2>{isMore ? wording.more : wording.less}</h2>
-					<p class="muted">{wording.measure}</p>
-					<dl>
-						{@render bar('with', pattern, wording)}
-						{@render bar('without', pattern, wording)}
-					</dl>
-				</section>
-			{/each}
-
-			{#if unclear.length}
-				<section>
-					<h2>Nessuna differenza chiara</h2>
-					<p class="prose">Qui i giorni bastano, ma le differenze possono essere un caso.</p>
-					<ul>
-						{#each unclear as { question } (question)}
-							<li>{wordings[question].name}</li>
-						{/each}
-					</ul>
-				</section>
-			{/if}
-
-			{#if tooFew.length}
-				<section>
-					<h2>Servono altri giorni</h2>
-					<p class="prose">
-						Per ogni confronto servono almeno {minDays} giorni per tipo. Per gli extra contano solo i
-						giorni con tutti i pasti segnati, anche come saltati.
-					</p>
-					<ul>
-						{#each tooFew as pattern (pattern.question)}
-							{const wording = $derived(wordings[pattern.question])}
-							<li>
-								{wording.name}
-								<small>
-									{#each ['with', 'without'] as const as kind (kind)}
-										<span>
-											{wording[kind]}: {Math.min(pattern[kind].days, minDays)} di {minDays}
-										</span>
-									{/each}
-								</small>
-							</li>
-						{/each}
-					</ul>
-				</section>
-			{/if}
-		</div>
-	{/if}
-</div>
+		</details>
+	</section>
+{:else if !task.error}
+	<p class="muted">Caricamento…</p>
+{/if}
 
 <style>
 	h2 {

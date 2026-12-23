@@ -1,4 +1,4 @@
-import type { MealKind, MealStatus, Sport } from '#lib/api.ts';
+import type { Body, MealKind, MealStatus, Sport } from '#lib/api.ts';
 
 const LOCALE = 'it-IT';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -18,6 +18,13 @@ export const SPORT_NAMES: Record<Sport, string> = {
 	running: 'Corsa',
 	swimming: 'Nuoto',
 	other: 'Altro'
+};
+
+/** How active a normal day is, from the least to the most. */
+export const ACTIVITY_NAMES: Record<Body['activity'], string> = {
+	low: 'Quasi sempre a sedere',
+	light: "Un po' di cammino o esercizio leggero",
+	moderate: 'In piedi, o esercizio quasi ogni giorno'
 };
 
 export const WEEKDAYS = [
@@ -61,6 +68,14 @@ export function formatDay(day: string | number, options: Intl.DateTimeFormatOpti
 }
 
 export const formatDate = (day: string | number) => formatDay(day, { dateStyle: 'medium' });
+
+/** Splits days in order into months, each with its name. */
+export function byMonth<T extends { day: string }>(entries: T[]): { name: string; entries: T[] }[] {
+	return [...Map.groupBy(entries, ({ day }) => day.slice(0, 7)).values()].map((entries) => ({
+		name: formatDay(entries[0]!.day, { month: 'long', year: 'numeric' }),
+		entries
+	}));
+}
 
 export const formatTime = (time: string) =>
 	new Date(time).toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });

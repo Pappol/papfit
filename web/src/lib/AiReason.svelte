@@ -14,26 +14,18 @@
 	} = $props();
 </script>
 
-<div>
+<section>
 	<h2>Ultima revisione</h2>
 	<p class="prose">{plan.reason}</p>
 	{#if plan.can_undo}
 		<button class="quiet" disabled={busy} onclick={onundo}>Torna al piano precedente</button>
 	{/if}
 	<button class="quiet" disabled={busy} onclick={onstandard}>Usa il piano standard</button>
-</div>
+</section>
 
 <style>
-	div {
-		margin-block: 1.75rem 0.75rem;
-	}
-
-	h2 {
-		margin-bottom: 0.25rem;
-	}
-
 	p {
-		margin-bottom: 0.25rem;
+		margin-bottom: 0.5rem;
 		white-space: pre-line;
 	}
 

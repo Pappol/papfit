@@ -18,7 +18,8 @@
 		/** Whether to show the ingredients of the next meal without a tap. */
 		openNext: boolean;
 		busy: boolean;
-		onlog: (meal: MealKind, status: MealStatus | null) => void;
+		/** Missing when the meals cannot be logged here. */
+		onlog?: (meal: MealKind, status: MealStatus | null) => void;
 		onswap: (meal: MealKind, name: string | null) => void;
 	} = $props();
 
@@ -58,12 +59,16 @@
 				doneLabel="Mangiato"
 				skipLabel="Salta questo pasto"
 				ontoggle={() => (opened[meal] = !open)}
-				onlog={(status) => onlog(meal, status === 'done' ? 'eaten' : status)}
+				onlog={onlog && ((status) => onlog(meal, status === 'done' ? 'eaten' : status))}
 			>
-				<MealItems {items} />
-				{#if !status}
-					<MealSwap {day} meal={planned} {busy} onswap={(name) => onswap(meal, name)} />
-				{/if}
+				{#snippet children(skip)}
+					<MealItems {items} />
+					{#if status}
+						{@render skip()}
+					{:else}
+						<MealSwap {day} meal={planned} {busy} {skip} onswap={(name) => onswap(meal, name)} />
+					{/if}
+				{/snippet}
 			</LogRow>
 		</li>
 	{/each}
