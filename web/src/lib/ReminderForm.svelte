@@ -9,10 +9,15 @@
 			label: 'Ricordami di segnare i pasti',
 			note: 'Non arriva se hai già spuntato o saltato tutti i pasti del piano.'
 		},
+		log_sleep: {
+			title: 'Sonno',
+			label: 'Ricordami di segnare il sonno',
+			note: 'Non arriva se hai già segnato la notte.'
+		},
 		weekly_report: {
 			title: 'Report settimanale',
 			label: 'Avvisami quando il report settimanale è pronto',
-			note: 'Il riepilogo di peso, pasti e attività della settimana.'
+			note: 'Il riepilogo di peso, pasti, attività e sonno della settimana.'
 		},
 		weigh_in: {
 			title: 'Pesata',

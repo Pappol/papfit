@@ -8,6 +8,7 @@ mod origin;
 pub mod push;
 pub mod reminders;
 mod report;
+mod sleep;
 mod standard_diet;
 mod standard_training;
 mod training;

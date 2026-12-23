@@ -97,6 +97,17 @@ export type TrainingDay = {
 	has_plan: boolean;
 };
 
+export type Rest = {
+	minutes: number;
+	/** How good it felt, from 1 to 5. */
+	quality: number;
+};
+
+/** Belongs to the day it ended on. */
+export type Night = Rest & { day: string };
+
+export type Sleep = { nights: Night[]; min_minutes: number };
+
 export type Report = {
 	from: string;
 	to: string;
@@ -118,6 +129,13 @@ export type Report = {
 		average_target_kcal: number | null;
 	};
 	training: { planned: number; done: number; minutes: number; kcal: number };
+	sleep: {
+		nights: number;
+		average_minutes: number;
+		average_quality: number;
+		min_minutes: number;
+		enough_nights: number;
+	} | null;
 };
 
 export type Schedule = {
@@ -128,7 +146,9 @@ export type Schedule = {
 	weekdays: number[];
 };
 
-export type Reminder = Schedule & { kind: 'log_meals' | 'weekly_report' | 'weigh_in' };
+export type Reminder = Schedule & {
+	kind: 'log_meals' | 'log_sleep' | 'weekly_report' | 'weigh_in';
+};
 
 export type Notifications = { public_key: string; reminders: Reminder[] };
 
@@ -255,6 +275,22 @@ export async function addSession(day: string, sport: Sport, minutes: number) {
 
 export async function deleteSession(id: number) {
 	await send('DELETE', `/training/sessions/${id}`);
+}
+
+export async function getSleep(): Promise<Sleep> {
+	return (await send('GET', '/sleep')).json();
+}
+
+export async function saveNight(day: string, rest: Rest) {
+	await send('PUT', `/sleep/nights/${day}`, rest);
+}
+
+export async function deleteNight(day: string) {
+	await send('DELETE', `/sleep/nights/${day}`);
+}
+
+export async function saveSleepMinimum(minutes: number) {
+	await send('PUT', '/sleep/minimum', { minutes });
 }
 
 export async function getReport(day: string): Promise<Report> {

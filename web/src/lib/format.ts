@@ -74,6 +74,20 @@ export const formatKg = (kg: number) =>
 
 export const formatKcal = (kcal: number) => `${formatNumber(Math.round(kcal))} kcal`;
 
+/** From 1 to 5. */
+export const SLEEP_QUALITIES = ['Pessimo', 'Scarso', 'Medio', 'Buono', 'Ottimo'];
+
+/** Hours and minutes, such as 7 h 30 min. */
+export function formatDuration(minutes: number): string {
+	const whole = Math.round(minutes);
+	const rest = whole % 60;
+	const hours = `${Math.floor(whole / 60)} h`;
+	return rest ? `${hours} ${rest} min` : hours;
+}
+
+export const formatRest = ({ minutes, quality }: { minutes: number; quality: number }) =>
+	`${formatDuration(minutes)}, ${SLEEP_QUALITIES[quality - 1]?.toLowerCase()}`;
+
 /** How long an activity took and roughly what it used, if known. */
 export const formatEffort = (minutes: number, kcal: number | null) =>
 	`${minutes} min${kcal === null ? '' : `, circa ${formatKcal(kcal)}`}`;
@@ -92,4 +106,11 @@ export function parseWholeNumber(text: string): number | null {
 export function parseNumber(text: string): number | null {
 	const normalised = text.trim().replace(',', '.');
 	return /^\d+(\.\d+)?$/.test(normalised) ? Number(normalised) : null;
+}
+
+/** Reads hours, which may have decimals, and minutes, which may be empty. */
+export function parseDuration(hours: string, minutes: string): number | null {
+	const h = parseNumber(hours);
+	const m = minutes.trim() === '' ? 0 : parseWholeNumber(minutes);
+	return h === null || m === null || m > 59 ? null : Math.round(h * 60) + m;
 }

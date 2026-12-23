@@ -3,12 +3,14 @@
 		addExtra,
 		deleteExtra,
 		getDay,
+		getSleep,
 		getTrainingDay,
 		logMeal,
 		type Day,
 		type Extra,
 		type MealKind,
 		type MealStatus,
+		type Night,
 		type TrainingDay
 	} from '#lib/api.ts';
 	import DayBar from '#lib/DayBar.svelte';
@@ -17,6 +19,7 @@
 	import MealList from '#lib/MealList.svelte';
 	import PeriodHeader from '#lib/PeriodHeader.svelte';
 	import Problem from '#lib/Problem.svelte';
+	import SleepSection from '#lib/SleepSection.svelte';
 	import { Task } from '#lib/task.svelte.ts';
 	import TrainingSection from '#lib/TrainingSection.svelte';
 
@@ -24,7 +27,7 @@
 	/** The day of the last visit, to notice when a new one has started. */
 	let lastToday = today();
 	/** Stays on screen, dimmed, while another day loads. */
-	let loaded = $state.raw<{ day: string; data: Day; training: TrainingDay }>();
+	let loaded = $state.raw<{ day: string; data: Day; training: TrainingDay; night?: Night }>();
 	/** The last deleted extra, to be able to put it back. */
 	let deleted = $state.raw<Extra>();
 	const task = new Task();
@@ -48,9 +51,14 @@
 
 	async function refresh() {
 		const requested = day;
-		const [data, training] = await Promise.all([getDay(requested), getTrainingDay(requested)]);
+		const [data, training, sleep] = await Promise.all([
+			getDay(requested),
+			getTrainingDay(requested),
+			getSleep()
+		]);
+		const night = sleep.nights.find((night) => night.day === requested);
 		// A slow answer must not replace the day that was opened after it.
-		if (requested === day) loaded = { day: requested, data, training };
+		if (requested === day) loaded = { day: requested, data, training, night };
 	}
 
 	const load = () => task.run(refresh);
@@ -151,6 +159,12 @@
 
 	{#if data}
 		<div class={['details', { stale: !current }]} inert={!current}>
+			{#if loaded}
+				{#key loaded.day}
+					<SleepSection day={loaded.day} night={loaded.night} onsaved={load} />
+				{/key}
+			{/if}
+
 			{#if data.meals.length}
 				<section>
 					<h2>Pasti</h2>

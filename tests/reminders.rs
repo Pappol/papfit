@@ -159,6 +159,19 @@ async fn meals_are_reminded_of_only_while_some_are_missing() {
 }
 
 #[tokio::test]
+async fn sleep_is_reminded_of_until_it_is_entered() {
+    let client = Client::new().await;
+    let phone = Phone::register(&client).await;
+    let monday = "2026-01-05T09:00:00+01:00";
+    assert_eq!(sent_at(&client, &phone, monday).await, 1);
+
+    let night = json!({ "minutes": 420, "quality": 4 });
+    client.put("/sleep/nights/2026-01-06", night).await;
+    let tuesday = "2026-01-06T09:00:00+01:00";
+    assert_eq!(sent_at(&client, &phone, tuesday).await, 0);
+}
+
+#[tokio::test]
 async fn the_report_comes_on_sunday() {
     let client = Client::new().await;
     let phone = Phone::register(&client).await;
@@ -219,7 +232,7 @@ async fn the_schedule_can_be_changed() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (_, body) = client.send("GET", "/notifications", &[], Value::Null).await;
     assert_eq!(
-        body["reminders"][2],
+        body["reminders"][3],
         json!({ "kind": "weigh_in", "enabled": true, "time": "21:15", "weekdays": [1, 7] })
     );
     assert_eq!(sent_at(&client, &phone, MONDAY_0730).await, 0);

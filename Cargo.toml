@@ -1,10 +1,10 @@
 [package]
 name = "papfit"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
 rust-version = "1.94"
 license = "MIT"
-description = "Self-hosted diet, weight and exercise tracker"
+description = "Self-hosted diet, weight, exercise and sleep tracker"
 repository = "https://github.com/Pappol/papfit"
 publish = false
 
