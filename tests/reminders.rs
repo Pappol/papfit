@@ -102,7 +102,7 @@ async fn the_message_opens_the_app_and_has_no_numbers() {
     assert_eq!(messages.len(), 1);
     assert_eq!(messages[0]["web_push"], 8030);
     let notification = &messages[0]["notification"];
-    assert_eq!(notification["navigate"], "https://papfit.example/");
+    assert_eq!(notification["navigate"], "https://papfit.example/weight");
     let text = format!("{}{}", notification["title"], notification["body"]);
     assert!(!text.contains(|c: char| c.is_ascii_digit()), "{text}");
 }
@@ -131,6 +131,31 @@ async fn no_reminder_after_weighing_in() {
     let phone = Phone::register(&client).await;
     client.put("/weight/2026-01-05", json!({ "kg": 80 })).await;
     assert_eq!(sent_at(&client, &phone, MONDAY_0730).await, 0);
+}
+
+#[tokio::test]
+async fn meals_are_reminded_of_only_while_some_are_missing() {
+    let client = Client::new().await;
+    let phone = Phone::register(&client).await;
+    let monday = "2026-01-05T21:00:00+01:00";
+    assert_eq!(sent_at(&client, &phone, monday).await, 0, "no plan yet");
+
+    client.start_plan("2026-01-01").await;
+    assert_eq!(sent_at(&client, &phone, monday).await, 1);
+
+    let meals = [
+        "breakfast",
+        "morning_snack",
+        "lunch",
+        "afternoon_snack",
+        "dinner",
+    ];
+    for meal in meals {
+        let path = format!("/diet/days/2026-01-06/meals/{meal}");
+        client.put(&path, json!({ "status": "skipped" })).await;
+    }
+    let tuesday = "2026-01-06T21:00:00+01:00";
+    assert_eq!(sent_at(&client, &phone, tuesday).await, 0);
 }
 
 #[tokio::test]
@@ -181,8 +206,8 @@ async fn the_schedule_can_be_changed() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (_, body) = client.send("GET", "/notifications", &[], Value::Null).await;
     assert_eq!(
-        body["reminders"],
-        json!([{ "kind": "weigh_in", "enabled": true, "time": "21:15", "weekdays": [1, 7] }])
+        body["reminders"][1],
+        json!({ "kind": "weigh_in", "enabled": true, "time": "21:15", "weekdays": [1, 7] })
     );
     assert_eq!(sent_at(&client, &phone, MONDAY_0730).await, 0);
     assert_eq!(

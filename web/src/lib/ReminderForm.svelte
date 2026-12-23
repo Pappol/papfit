@@ -1,96 +1,155 @@
 <script lang="ts">
-	import { errorMessage, saveReminder, type Reminder } from '#lib/api.ts';
+	import { errorMessage, saveReminder, type Reminder, type Schedule } from '#lib/api.ts';
 
 	let { reminder }: { reminder: Reminder } = $props();
 
-	const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+	const TEXTS = {
+		log_meals: {
+			title: 'Pasti',
+			label: 'Ricordami di segnare i pasti',
+			skipped: 'Non arriva se hai già spuntato o saltato tutti i pasti del piano.'
+		},
+		weigh_in: {
+			title: 'Pesata',
+			label: 'Ricordami di pesarmi',
+			skipped: 'Non arriva se quel giorno hai già inserito il peso.'
+		}
+	};
+	const texts = $derived(TEXTS[reminder.kind]);
+
+	const DAYS = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
 
 	// The form starts from the saved schedule, and then belongs to the user.
 	// svelte-ignore state_referenced_locally
-	let schedule = $state({
-		enabled: reminder.enabled,
-		time: reminder.time,
-		weekdays: reminder.weekdays
-	});
+	const { kind, ...initial } = reminder;
+	let stored: Schedule = initial;
+	let enabled = $state(initial.enabled);
+	let time = $state(initial.time);
+	let weekdays = $state(initial.weekdays);
 	let saving = $state(false);
 	let saved = $state(false);
 	let error = $state('');
 
-	async function submit(event: SubmitEvent) {
-		event.preventDefault();
+	async function save(schedule: Schedule) {
 		saving = true;
 		saved = false;
 		error = '';
 		try {
-			await saveReminder(reminder.kind, schedule);
-			saved = true;
+			await saveReminder(kind, schedule);
+			stored = schedule;
+			return true;
 		} catch (problem) {
 			error = errorMessage(problem);
 		} finally {
 			saving = false;
 		}
+		return false;
+	}
+
+	async function submit(event: SubmitEvent) {
+		event.preventDefault();
+		saved = await save({ enabled, time, weekdays: [...weekdays] });
+	}
+
+	/** Works at once, like any switch on a phone, and leaves unsaved days and times alone. */
+	async function toggle() {
+		if (!(await save({ ...stored, enabled }))) enabled = stored.enabled;
 	}
 </script>
 
 <form onsubmit={submit} oninput={() => (saved = false)}>
-	<label class="check">
-		<input type="checkbox" bind:checked={schedule.enabled} />
-		Remind me to weigh in
+	<label class="switch">
+		<h2>{texts.title}</h2>
+		<span>{enabled ? 'Attivo' : 'Disattivato'}</span>
+		<input
+			type="checkbox"
+			role="switch"
+			aria-label={texts.label}
+			disabled={saving}
+			bind:checked={enabled}
+			onchange={toggle}
+		/>
 	</label>
-	{#if schedule.enabled}
+	{#if enabled}
+		<p class="prose">{texts.skipped}</p>
 		<fieldset>
-			<legend>Days</legend>
+			<legend>Giorni</legend>
 			{#each DAYS as day, i (day)}
 				<label class="day">
-					<input type="checkbox" value={i + 1} bind:group={schedule.weekdays} />
+					<input type="checkbox" value={i + 1} bind:group={weekdays} />
 					{day}
 				</label>
 			{/each}
 		</fieldset>
-		<label>
-			Time
-			<input type="time" required bind:value={schedule.time} />
-		</label>
-		<p class="muted">Skipped if you already entered your weight that day.</p>
+		<div class="end">
+			<label>
+				Orario
+				<input type="time" required bind:value={time} />
+			</label>
+			<button class="primary" disabled={saving}>Salva</button>
+			{#if saved}<p class="muted" role="status">Salvato.</p>{/if}
+		</div>
 	{/if}
-	<button class="primary" disabled={saving}>Save</button>
-	{#if error}
-		<p class="danger" role="alert">{error}</p>
-	{:else if saved}
-		<p class="muted" role="status">Saved.</p>
-	{/if}
+	{#if error}<p class="danger" role="alert">{error}</p>{/if}
 </form>
 
 <style>
 	form {
 		display: grid;
-		gap: 0.75rem;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1rem;
 	}
 
-	p {
+	p,
+	h2 {
 		margin: 0;
 	}
 
-	.check {
+	.switch {
 		display: flex;
 		align-items: center;
 		gap: 0.75rem;
 		min-height: 2.75rem;
-		color: var(--text);
-		font-size: 1rem;
 	}
 
-	.check input {
-		width: 1.5rem;
-		height: 1.5rem;
+	h2 {
+		margin-right: auto;
+		color: var(--text);
+	}
+
+	.switch input {
+		flex: none;
+		width: 3.25rem;
+		height: 2rem;
 		margin: 0;
-		accent-color: var(--accent);
-		appearance: auto;
+		padding: 0.1875rem;
+		border: 0;
+		border-radius: 1rem;
+		background: var(--control);
+		cursor: pointer;
+	}
+
+	.switch input::before {
+		display: block;
+		width: 1.625rem;
+		height: 1.625rem;
+		border-radius: 50%;
+		background: var(--background);
+		content: '';
+		transition: translate 150ms;
+	}
+
+	.switch input:checked {
+		background: var(--text);
+	}
+
+	.switch input:checked::before {
+		translate: 1.25rem;
 	}
 
 	fieldset {
 		display: grid;
-		grid-template-columns: repeat(7, 1fr);
+		grid-template-columns: repeat(7, minmax(0, 1fr));
 		gap: 0.25rem;
 		margin: 0;
 		padding: 0;
@@ -98,7 +157,8 @@
 	}
 
 	legend {
-		margin-bottom: 0.25rem;
+		margin-bottom: 0.375rem;
+		padding: 0;
 		color: var(--text-muted);
 		font-size: 0.875rem;
 	}
@@ -108,15 +168,14 @@
 		display: grid;
 		place-items: center;
 		min-height: 2.75rem;
-		border: 1px solid var(--border);
-		border-radius: 0.5rem;
+		border-radius: 0.625rem;
 	}
 
 	.day:has(:checked) {
-		border-color: var(--accent);
-		background: var(--accent);
-		color: var(--surface);
-		font-weight: 600;
+		background: var(--subtle);
+		box-shadow: inset 0 0 0 1px var(--text);
+		color: var(--text);
+		font-weight: 500;
 	}
 
 	.day:has(:focus-visible) {
@@ -131,5 +190,22 @@
 		height: 100%;
 		margin: 0;
 		opacity: 0;
+		cursor: pointer;
+	}
+
+	.end {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: 0.75rem;
+	}
+
+	.end input {
+		display: block;
+		width: 9rem;
+	}
+
+	.end p {
+		line-height: 3rem;
 	}
 </style>

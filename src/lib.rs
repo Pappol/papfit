@@ -1,10 +1,12 @@
 pub mod api;
 pub mod backup;
 pub mod db;
+mod diet;
 mod error;
 mod origin;
 pub mod push;
 pub mod reminders;
+mod standard_diet;
 pub mod web;
 mod weight;
 

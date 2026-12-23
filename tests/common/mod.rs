@@ -4,7 +4,7 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use papfit::{AppState, app, db, push};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tempfile::TempDir;
 use tower::ServiceExt;
 
@@ -51,5 +51,22 @@ impl Client {
 
     pub async fn put(&self, path: &str, body: Value) -> (StatusCode, Value) {
         self.send("PUT", path, &[], body).await
+    }
+
+    /// Enters made-up details and starts the standard diet.
+    #[allow(dead_code, reason = "not every test file uses it")]
+    pub async fn start_plan(&self, day: &str) {
+        let goal = json!({ "height_cm": 180, "target_kg": 80 });
+        let body = json!({ "sex": "male", "birth_year": 1986, "activity": "light" });
+        for (path, value) in [
+            (format!("/weight/{day}").as_str(), json!({ "kg": 100 })),
+            ("/goal", goal),
+            ("/body", body),
+        ] {
+            assert_eq!(self.put(path, value).await.0, StatusCode::NO_CONTENT);
+        }
+        let start = json!({ "starts_on": day });
+        let (status, _) = self.send("POST", "/diet/plan/standard", &[], start).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
     }
 }

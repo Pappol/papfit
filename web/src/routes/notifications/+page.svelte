@@ -1,119 +1,131 @@
 <script lang="ts">
 	import {
-		errorMessage,
+		ApiError,
 		getNotifications,
 		sendTestNotification,
 		type Notifications
 	} from '#lib/api.ts';
 	import { currentSubscription, support, turnOff, turnOn } from '#lib/push.ts';
+	import Problem from '#lib/Problem.svelte';
 	import ReminderForm from '#lib/ReminderForm.svelte';
+
+	import { Task } from '#lib/task.svelte.ts';
 
 	const supported = support();
 
 	let notifications = $state.raw<Notifications>();
-	let subscription = $state.raw<PushSubscription | null>(null);
-	let busy = $state(false);
-	let error = $state('');
+	/** Undefined until the browser has answered. */
+	let subscription = $state.raw<PushSubscription | null>();
+	const task = new Task();
 	let message = $state('');
 
-	async function run(action: () => Promise<void>) {
-		busy = true;
-		error = message = '';
-		try {
-			await action();
-		} catch (problem) {
-			error = errorMessage(problem);
-		} finally {
-			busy = false;
-		}
-	}
-
 	const load = () =>
-		run(async () => {
+		task.run(async () => {
 			subscription = await currentSubscription();
 			notifications = await getNotifications();
 		});
 
 	const enable = () =>
-		run(async () => {
+		task.run(async () => {
 			subscription = await turnOn();
 			if (!subscription) {
-				error =
-					'Notifications are blocked. Allow them for Papfit in the settings of this device, then try again.';
+				throw new ApiError(
+					'Le notifiche sono bloccate. Consentile per Papfit nelle impostazioni di questo dispositivo, poi riprova.'
+				);
 			}
 		});
 
 	const disable = () =>
-		run(async () => {
+		task.run(async () => {
 			if (subscription) await turnOff(subscription);
 			subscription = null;
+			message = '';
 		});
 
 	const test = () =>
-		run(async () => {
+		task.run(async () => {
+			message = '';
 			if (!subscription) return;
 			await sendTestNotification(subscription.endpoint);
-			message = 'Sent. It should arrive within a few seconds.';
+			message = 'Inviata. Dovrebbe arrivare entro pochi secondi.';
 		});
 
 	load();
 </script>
 
-<svelte:head><title>Notifications · Papfit</title></svelte:head>
+<svelte:head><title>Promemoria · Papfit</title></svelte:head>
 
-<h1>Notifications</h1>
+<Problem {task} />
 
-<section>
-	<h2>This device</h2>
-	{#if supported === 'needs-home-screen'}
-		<p>To get notifications, open Papfit from the Home Screen:</p>
-		<ol>
-			<li>In Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</li>
-			<li>Open Papfit from its new icon and come back to this page.</li>
-		</ol>
-	{:else if supported === 'unsupported'}
-		<p>
-			This browser can't show notifications here. They need a secure address, such as the one from
-			Tailscale that starts with https.
-		</p>
-	{:else if subscription}
-		<p>Notifications are on.</p>
-		<div class="buttons">
-			<button class="primary" disabled={busy} onclick={test}>Send a test</button>
-			<button disabled={busy} onclick={disable}>Turn off</button>
-		</div>
-	{:else}
-		<p>Notifications are off.</p>
-		<button class="primary" disabled={busy} onclick={enable}>Turn on</button>
-	{/if}
-	{#if error}
-		<p class="danger" role="alert">{error}</p>
-	{:else if message}
-		<p class="muted" role="status">{message}</p>
-	{/if}
-</section>
-
-{#each notifications?.reminders ?? [] as reminder (reminder.kind)}
+<div class="columns">
 	<section>
-		<h2>Weigh-in</h2>
-		<ReminderForm {reminder} />
+		<h1>Promemoria</h1>
+		<h2>Questo dispositivo</h2>
+		{#if supported === 'needs-home-screen'}
+			<p class="prose">Per ricevere le notifiche, apri Papfit dalla schermata Home:</p>
+			<ol>
+				<li>
+					In Safari, tocca <strong>Condividi</strong>, poi
+					<strong>Aggiungi alla schermata Home</strong>.
+				</li>
+				<li>Apri Papfit dalla nuova icona e torna su questa pagina.</li>
+			</ol>
+		{:else if supported === 'unsupported'}
+			<p class="prose">
+				Questo browser non può mostrare notifiche qui. Serve un indirizzo sicuro, come quello di
+				Tailscale che inizia con https.
+			</p>
+		{:else if subscription}
+			<p>Le notifiche sono attive.</p>
+			<div class="buttons">
+				<button class="primary" disabled={task.busy} onclick={test}>Invia una prova</button>
+				<button class="quiet" disabled={task.busy} onclick={disable}>Disattiva</button>
+			</div>
+		{:else if subscription === undefined}
+			<p class="muted">Caricamento…</p>
+		{:else}
+			<p>Le notifiche sono disattivate.</p>
+			<button class="primary" disabled={task.busy} onclick={enable}>Attiva</button>
+		{/if}
+		{#if message}
+			<p class="muted" role="status">{message}</p>
+		{/if}
 	</section>
-{/each}
+
+	<div class="reminders">
+		{#each notifications?.reminders ?? [] as reminder (reminder.kind)}
+			<section>
+				<ReminderForm {reminder} />
+			</section>
+		{/each}
+	</div>
+</div>
 
 <style>
 	.buttons {
 		display: flex;
-		gap: 0.75rem;
+		gap: 1.5rem;
 	}
 
-	.buttons button:not(.primary) {
-		border: 0;
-		background: none;
-		color: var(--accent);
-		font: inherit;
+	.buttons + p,
+	button + p {
+		margin-top: 0.75rem;
 	}
 
 	ol {
+		margin: 0;
 		padding-left: 1.25rem;
+	}
+
+	li + li {
+		margin-top: 0.5rem;
+	}
+
+	/* On a phone the two columns are one list, so the first reminder needs its line too. */
+	@media (max-width: 55.99rem) {
+		.reminders {
+			padding-top: 1.75rem;
+			border-top: 1px solid var(--border);
+		}
 	}
 </style>

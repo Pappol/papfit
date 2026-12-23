@@ -46,9 +46,9 @@ struct WeighIn {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, ToSchema, sqlx::FromRow)]
-struct Goal {
-    height_cm: f64,
-    target_kg: f64,
+pub struct Goal {
+    pub height_cm: f64,
+    pub target_kg: f64,
 }
 
 #[derive(Debug, PartialEq, Serialize, ToSchema)]
@@ -79,9 +79,7 @@ struct Weight {
 #[utoipa::path(get, path = "/weight", responses((status = 200, body = Weight)))]
 async fn get_weight(State(state): State<AppState>) -> Result<Json<Weight>, ApiError> {
     let weigh_ins = trend(load_weigh_ins(&state.pool).await?);
-    let goal: Option<Goal> = sqlx::query_as("SELECT height_cm, target_kg FROM goal")
-        .fetch_optional(&state.pool)
-        .await?;
+    let goal = load_goal(&state.pool).await?;
     let weekly_change_kg = weekly_change(&weigh_ins);
     Ok(Json(Weight {
         goal,
@@ -109,12 +107,8 @@ async fn put_weigh_in(
     Path(day): Path<Date>,
     Json(NewWeighIn { kg }): Json<NewWeighIn>,
 ) -> Result<StatusCode, ApiError> {
-    check_range("Weight", kg, 30.0, 300.0, "kg")?;
-    // The user's day can be ahead of the server's, but never by more than one.
-    let latest = TimeZone::UTC.to_datetime(Timestamp::now()).date() + 1.day();
-    if day > latest {
-        return Err(ApiError::Invalid("The date is in the future.".into()));
-    }
+    check_range("Peso", kg, 30.0, 300.0, "kg")?;
+    check_not_future(day)?;
     sqlx::query(
         "INSERT INTO weigh_in (day, kg) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET kg = excluded.kg",
     )
@@ -153,14 +147,14 @@ async fn put_goal(
     State(state): State<AppState>,
     Json(goal): Json<Goal>,
 ) -> Result<StatusCode, ApiError> {
-    check_range("Height", goal.height_cm, 120.0, 230.0, "cm")?;
-    check_range("Target weight", goal.target_kg, 30.0, 300.0, "kg")?;
+    check_range("Altezza", goal.height_cm, 120.0, 230.0, "cm")?;
+    check_range("Peso obiettivo", goal.target_kg, 30.0, 300.0, "kg")?;
     let lowest = MIN_BMI * (goal.height_cm / 100.0).powi(2);
     if goal.target_kg < lowest {
         return Err(ApiError::Invalid(format!(
-            "The lowest healthy weight for this height is {:.1} kg.",
+            "Il peso sano più basso per questa altezza è {} kg.",
             // Rounded up, so that entering the suggested number works.
-            (lowest * 10.0).ceil() / 10.0
+            format!("{:.1}", (lowest * 10.0).ceil() / 10.0).replace('.', ",")
         )));
     }
     sqlx::query(
@@ -174,13 +168,37 @@ async fn put_goal(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn check_range(name: &str, value: f64, min: f64, max: f64, unit: &str) -> Result<(), ApiError> {
+pub fn utc_today() -> Date {
+    TimeZone::UTC.to_datetime(Timestamp::now()).date()
+}
+
+pub fn check_not_future(day: Date) -> Result<(), ApiError> {
+    // The user's day can be ahead of the server's, but never by more than one.
+    if day > utc_today() + 1.day() {
+        return Err(ApiError::Invalid("La data è nel futuro.".into()));
+    }
+    Ok(())
+}
+
+pub fn check_range(name: &str, value: f64, min: f64, max: f64, unit: &str) -> Result<(), ApiError> {
     if (min..=max).contains(&value) {
         return Ok(());
     }
     Err(ApiError::Invalid(format!(
-        "{name} must be between {min} and {max} {unit}."
+        "{name}: inserisci un valore tra {min} e {max} {unit}."
     )))
+}
+
+pub async fn load_goal(pool: &SqlitePool) -> Result<Option<Goal>, sqlx::Error> {
+    sqlx::query_as("SELECT height_cm, target_kg FROM goal")
+        .fetch_optional(pool)
+        .await
+}
+
+pub async fn latest_trend(pool: &SqlitePool) -> Result<Option<f64>, sqlx::Error> {
+    Ok(trend(load_weigh_ins(pool).await?)
+        .last()
+        .map(|w| w.trend_kg))
 }
 
 async fn load_weigh_ins(pool: &SqlitePool) -> Result<Vec<(Date, f64)>, sqlx::Error> {

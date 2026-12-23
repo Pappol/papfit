@@ -2,13 +2,19 @@
 	import { errorMessage, saveGoal, type Goal } from '#lib/api.ts';
 	import { parseNumber } from '#lib/format.ts';
 
-	let { goal, onsaved }: { goal: Goal | null; onsaved: () => Promise<void> } = $props();
+	let {
+		goal,
+		onsaved,
+		oncancel
+	}: { goal: Goal | null; onsaved: () => Promise<void>; oncancel?: () => void } = $props();
+
+	const editable = (value: number) => String(value).replace('.', ',');
 
 	// The form starts from the saved goal, and then belongs to the user.
 	// svelte-ignore state_referenced_locally
-	let height = $state(goal ? String(goal.height_cm) : '');
+	let height = $state(goal ? editable(goal.height_cm) : '');
 	// svelte-ignore state_referenced_locally
-	let target = $state(goal ? String(goal.target_kg) : '');
+	let target = $state(goal ? editable(goal.target_kg) : '');
 	let saving = $state(false);
 	let error = $state('');
 
@@ -18,7 +24,7 @@
 		const height_cm = parseNumber(height);
 		const target_kg = parseNumber(target);
 		if (height_cm === null || target_kg === null) {
-			error = 'Enter both values as numbers.';
+			error = 'Inserisci entrambi i valori come numeri.';
 			return;
 		}
 		saving = true;
@@ -35,14 +41,17 @@
 
 <form onsubmit={submit}>
 	<label>
-		Target weight (kg)
+		Peso obiettivo (kg)
 		<input type="text" inputmode="decimal" autocomplete="off" required bind:value={target} />
 	</label>
 	<label>
-		Height (cm)
+		Altezza (cm)
 		<input type="text" inputmode="decimal" autocomplete="off" required bind:value={height} />
 	</label>
-	<button class="primary" disabled={saving}>Save goal</button>
+	<div class="buttons">
+		<button class="primary" disabled={saving}>Salva obiettivo</button>
+		{#if oncancel}<button type="button" class="quiet" onclick={oncancel}>Annulla</button>{/if}
+	</div>
 </form>
 {#if error}<p class="danger" role="alert">{error}</p>{/if}
 
@@ -50,11 +59,14 @@
 	form {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 0.75rem;
+		gap: 1rem 0.75rem;
+		max-width: 28rem;
 	}
 
-	button {
+	.buttons {
+		display: flex;
 		grid-column: 1 / -1;
+		gap: 1.5rem;
 	}
 
 	p {

@@ -1,49 +1,98 @@
 <script lang="ts">
-	import { deleteWeighIn, errorMessage, getWeight, type Weight } from '#lib/api.ts';
-	import { formatChange, formatDate, formatKg } from '#lib/format.ts';
-	import GoalForm from '#lib/GoalForm.svelte';
-	import WeighInForm from '#lib/WeighInForm.svelte';
-	import WeightChart from '#lib/WeightChart.svelte';
+	import {
+		addExtra,
+		deleteExtra,
+		getDay,
+		logMeal,
+		type Day,
+		type Extra,
+		type MealKind,
+		type MealStatus
+	} from '#lib/api.ts';
+	import DayBar from '#lib/DayBar.svelte';
+	import ExtraForm from '#lib/ExtraForm.svelte';
+	import { addDays, formatDay, formatKcal, formatNumber, today } from '#lib/format.ts';
+	import Icon from '#lib/Icon.svelte';
+	import MealList from '#lib/MealList.svelte';
+	import Problem from '#lib/Problem.svelte';
+	import { Task } from '#lib/task.svelte.ts';
 
-	let weight = $state.raw<Weight>();
-	let error = $state('');
-	let editingGoal = $state(false);
+	let day = $state(today());
+	/** The day of the last visit, to notice when a new one has started. */
+	let lastToday = today();
+	/** Stays on screen, dimmed, while another day loads. */
+	let loaded = $state.raw<{ day: string; data: Day }>();
+	/** The last deleted extra, to be able to put it back. */
+	let deleted = $state.raw<Extra>();
+	const task = new Task();
 
-	const latest = $derived(weight?.weigh_ins.at(-1));
-	const first = $derived(weight?.weigh_ins[0]);
-	const history = $derived(weight?.weigh_ins.toReversed() ?? []);
-	const nextMilestone = $derived(weight?.milestones.find((m) => !m.reached_on));
-	const reached = $derived(weight?.milestones.filter((m) => m.reached_on).toReversed() ?? []);
+	/** Portions are rounded, so eating exactly the plan can end slightly above the target. */
+	const ROUNDING_KCAL = 50;
 
-	async function run(action: () => Promise<void>) {
-		try {
-			await action();
-			error = '';
-		} catch (problem) {
-			error = errorMessage(problem);
-		}
+	const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+	const current = $derived(loaded?.day === day);
+	const data = $derived(current || !task.error ? loaded?.data : undefined);
+	const left = $derived(data?.target_kcal == null ? null : data.target_kcal - data.eaten_kcal);
+	const title = $derived(
+		day === today()
+			? 'Oggi'
+			: day === addDays(today(), -1)
+				? 'Ieri'
+				: capitalise(formatDay(day, { weekday: 'long' }))
+	);
+	const date = $derived(formatDay(day, { day: 'numeric', month: 'long' }));
+
+	async function refresh() {
+		const requested = day;
+		const result = await getDay(requested);
+		// A slow answer must not replace the day that was opened after it.
+		if (requested === day) loaded = { day: requested, data: result };
 	}
 
-	const load = () =>
-		run(async () => {
-			weight = await getWeight();
-		});
+	const load = () => task.run(refresh);
 
-	const remove = (day: string) =>
-		run(async () => {
-			if (!confirm(`Delete the weight for ${formatDate(day)}?`)) return;
-			await deleteWeighIn(day);
-			weight = await getWeight();
-		});
-
-	async function goalSaved() {
-		await load();
-		editingGoal = false;
+	function show(newDay: string) {
+		day = newDay;
+		deleted = undefined;
+		task.clear();
+		load();
 	}
+
+	/** Saves a change to the day on screen. A second tap has to wait for the first. */
+	function save(change: (day: string) => Promise<void>) {
+		if (task.busy) return;
+		const changed = day;
+		task.run(async () => {
+			await change(changed);
+			await refresh();
+		});
+	}
+
+	const log = (meal: MealKind, status: MealStatus | null) =>
+		save((day) => logMeal(day, meal, status));
+
+	const remove = (extra: Extra) =>
+		save(async () => {
+			await deleteExtra(extra.id);
+			deleted = extra;
+		});
+
+	const putBack = (extra: Extra) =>
+		save(async (day) => {
+			await addExtra(day, extra.name ?? '', extra.kcal);
+			deleted = undefined;
+		});
 
 	// iOS keeps a Home Screen app in memory, so refresh when it comes back into view.
 	function refreshWhenVisible() {
-		if (document.visibilityState === 'visible') load();
+		if (document.visibilityState !== 'visible') return;
+		if (lastToday !== today()) {
+			lastToday = today();
+			show(lastToday);
+		} else {
+			task.refresh(refresh);
+		}
 	}
 
 	load();
@@ -51,207 +100,180 @@
 
 <svelte:document onvisibilitychange={refreshWhenVisible} />
 
-<svelte:head><title>Weight · Papfit</title></svelte:head>
+<svelte:head><title>{title}, {date} · Papfit</title></svelte:head>
 
-<h1>Weight</h1>
+<Problem {task} />
 
-{#if error}
-	<section role="alert">
-		<p class="danger">{error}</p>
-		<button class="primary" onclick={load}>Try again</button>
-	</section>
-{/if}
-
-{#if weight}
-	{#if latest && first}
-		<section>
-			<p class="hero">{formatKg(latest.trend_kg)} <small>kg</small></p>
-			<p class="muted">Your trend, which smooths out daily changes in body water.</p>
-			<dl>
-				<div>
-					<dt>Since {formatDate(first.day)}</dt>
-					<dd>{formatChange(latest.trend_kg - first.trend_kg)} kg</dd>
-				</div>
-				<div>
-					<dt>Per week</dt>
-					<dd>
-						{weight.weekly_change_kg === null
-							? 'After two weeks'
-							: `${formatChange(weight.weekly_change_kg)} kg`}
-					</dd>
-				</div>
-				{#if weight.goal_forecast}
-					<div>
-						<dt>Goal at this pace</dt>
-						<dd>{formatDate(weight.goal_forecast)}</dd>
-					</div>
-				{/if}
-			</dl>
-		</section>
-	{/if}
-
-	<section>
-		<h2>Add a weight</h2>
-		<WeighInForm weighIns={weight.weigh_ins} onsaved={load} />
-	</section>
-
-	{#if weight.weigh_ins.length > 1}
-		<section>
-			<h2>Trend</h2>
-			<WeightChart weighIns={weight.weigh_ins} targetKg={weight.goal?.target_kg ?? null} />
-		</section>
-	{/if}
-
-	<section>
-		<h2>Goal</h2>
-		{#if weight.goal && !editingGoal}
-			<div class="row">
-				<span>{formatKg(weight.goal.target_kg)} kg</span>
-				<button onclick={() => (editingGoal = true)}>Change</button>
+<div class="columns">
+	<div>
+		<header>
+			<div>
+				<h1>{title}</h1>
+				<p class="muted">{date}</p>
 			</div>
-		{:else}
-			<GoalForm goal={weight.goal} onsaved={goalSaved} />
+			<button aria-label="Giorno precedente" onclick={() => show(addDays(day, -1))}>
+				<Icon name="left" />
+			</button>
+			<button
+				aria-label="Giorno successivo"
+				disabled={day >= today()}
+				onclick={() => show(addDays(day, 1))}
+			>
+				<Icon name="right" />
+			</button>
+		</header>
+
+		{#if data}
+			<div class={{ stale: !current }}>
+				{#if data.target_kcal === null || left === null}
+					{#if data.eaten_kcal > 0}
+						<p class="figure">
+							{formatNumber(data.eaten_kcal)} <small>kcal mangiate</small>
+						</p>
+					{/if}
+					<p class="prose">Per questo giorno non c'è un piano pasti.</p>
+					<a href="/plan">Vai al piano pasti</a>
+				{:else}
+					<p class="figure">
+						{#if left < 0 && left >= -ROUNDING_KCAL}
+							{formatNumber(data.eaten_kcal)} <small>kcal, come da piano</small>
+						{:else}
+							{formatNumber(Math.abs(left))}
+							<small>kcal {left >= 0 ? 'rimaste' : 'in più'}</small>
+						{/if}
+					</p>
+					<DayBar {data} target={data.target_kcal} />
+				{/if}
+			</div>
+		{:else if !task.error}
+			<p class="muted">Caricamento…</p>
 		{/if}
-	</section>
+	</div>
 
-	{#if weight.milestones.length > 0}
-		<section>
-			<h2>Milestones</h2>
-			{#if nextMilestone && latest}
-				<p>
-					Next: <strong>{formatKg(nextMilestone.lost_kg)} kg lost</strong>{nextMilestone.is_goal
-						? ', your goal'
-						: ''}. {formatKg(latest.trend_kg - nextMilestone.kg)} kg to go.
-				</p>
+	{#if data}
+		<div class={['details', { stale: !current }]} inert={!current}>
+			{#if data.meals.length}
+				<section>
+					<h2>Pasti</h2>
+					{#key loaded?.day}
+						<MealList
+							meals={data.meals}
+							openNext={loaded?.day === today()}
+							busy={task.busy}
+							onlog={log}
+						/>
+					{/key}
+				</section>
 			{/if}
-			<ul>
-				{#each reached as milestone (milestone.kg)}
-					<li>
-						<span>
-							✓ {formatKg(milestone.lost_kg)} kg lost{milestone.is_goal ? ', your goal' : ''}
-						</span>
-						<span class="muted">{formatDate(milestone.reached_on!)}</span>
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{/if}
 
-	{#if history.length > 0}
-		<section>
-			<details>
-				<summary>All weights</summary>
-				<table>
-					<thead>
-						<tr><th>Date</th><th>Scale</th><th>Trend</th><th></th></tr>
-					</thead>
-					<tbody>
-						{#each history as entry (entry.day)}
-							<tr>
-								<td>{formatDate(entry.day)}</td>
-								<td>{formatKg(entry.kg)}</td>
-								<td>{formatKg(entry.trend_kg)}</td>
-								<td>
-									<button
-										aria-label="Delete {formatDate(entry.day)}"
-										onclick={() => remove(entry.day)}
-									>
-										Delete
-									</button>
-								</td>
-							</tr>
+			<section>
+				<h2>Extra</h2>
+				{#if data.extras.length}
+					<ul>
+						{#each data.extras as extra (extra.id)}
+							<li>
+								<span>{extra.name ?? 'Extra'}</span>
+								<span class="muted">{formatKcal(extra.kcal)}</span>
+								<button
+									class="quiet"
+									aria-label="Elimina {extra.name ?? 'extra'}, {formatKcal(extra.kcal)}"
+									aria-disabled={task.busy}
+									onclick={() => remove(extra)}
+								>
+									Elimina
+								</button>
+							</li>
 						{/each}
-					</tbody>
-				</table>
-			</details>
-		</section>
+					</ul>
+				{:else}
+					<p class="prose">
+						Tutto quello che mangi o bevi fuori dal piano. Va bene anche una stima.
+					</p>
+				{/if}
+				<div role="status">
+					{#if deleted}
+						{const extra = $derived(deleted)}
+						<p class="deleted muted">
+							Hai eliminato: {extra.name ?? 'extra'}, {formatKcal(extra.kcal)}.
+							<button class="quiet" aria-disabled={task.busy} onclick={() => putBack(extra)}>
+								Annulla
+							</button>
+						</p>
+					{/if}
+				</div>
+				<ExtraForm {day} onsaved={load} />
+			</section>
+		</div>
 	{/if}
-{:else if !error}
-	<p class="muted">Loading…</p>
-{/if}
+</div>
 
 <style>
-	.hero {
-		margin: 0;
-		font-size: 3rem;
-		font-weight: 700;
-		line-height: 1.1;
+	/* A quick answer never shows this. */
+	.stale {
+		opacity: 0.4;
+		transition: opacity 150ms 200ms;
 	}
 
-	.hero small {
-		font-size: 1.25rem;
-		font-weight: 400;
-	}
-
-	dl {
+	header {
 		display: flex;
-		flex-wrap: wrap;
-		gap: 0.75rem 2rem;
+		align-items: start;
+		margin-bottom: 1.75rem;
+	}
+
+	header div {
+		flex: 1;
+	}
+
+	h1 {
 		margin: 0;
 	}
 
-	dt {
-		color: var(--text-muted);
-		font-size: 0.875rem;
+	header p {
+		margin: 0.125rem 0 0;
 	}
 
-	dd {
-		margin: 0;
-		font-weight: 600;
+	header button {
+		display: grid;
+		place-items: center;
+		width: 2.75rem;
+		padding: 0;
 	}
 
-	.row,
-	li {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
+	header button:last-child {
+		margin-right: -0.625rem;
+	}
+
+	.figure + .prose {
+		margin-top: 1rem;
+	}
+
+	h2 {
+		margin-bottom: 0.25rem;
 	}
 
 	ul {
-		margin: 0;
+		margin: 0 0 1rem;
 		padding: 0;
 		list-style: none;
 	}
 
 	li {
-		padding-block: 0.375rem;
+		display: flex;
+		align-items: center;
+		gap: 1rem;
 	}
 
-	.row button,
-	td button {
-		min-height: 2.75rem;
-		border: 0;
-		background: none;
-		color: var(--accent);
-		font: inherit;
+	li > :first-child {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 
-	summary {
-		min-height: 2.75rem;
-		font-weight: 600;
-		line-height: 2.75rem;
+	li > :not(:first-child) {
+		flex: none;
 	}
 
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		font-variant-numeric: tabular-nums;
-	}
-
-	th,
-	td {
-		border-top: 1px solid var(--border);
-		text-align: right;
-	}
-
-	th {
-		padding-block: 0.5rem;
-		color: var(--text-muted);
-		font-weight: 400;
-	}
-
-	th:first-child,
-	td:first-child {
-		text-align: left;
+	.deleted button {
+		margin-left: 0.5rem;
 	}
 </style>

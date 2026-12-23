@@ -65,7 +65,7 @@ async fn an_underweight_goal_is_refused() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(
         body["error"],
-        "The lowest healthy weight for this height is 74.0 kg."
+        "Il peso sano più basso per questa altezza è 74,0 kg."
     );
 
     let goal = json!({ "height_cm": 200.0, "target_kg": 74.0 });

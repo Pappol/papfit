@@ -126,7 +126,7 @@ pub async fn send(pool: &SqlitePool, device: &Device, message: &Message<'_>) -> 
         "notification": {
             "title": message.title,
             "body": message.body,
-            "lang": "en",
+            "lang": "it",
             "navigate": format!("{}{}", device.app_url.trim_end_matches('/'), message.page),
         }
     });

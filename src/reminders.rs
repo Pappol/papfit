@@ -8,14 +8,18 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use jiff::{SignedDuration, Timestamp, civil::Time, tz::TimeZone};
+use jiff::{
+    SignedDuration, Timestamp,
+    civil::{Date, Time},
+    tz::TimeZone,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    AppState,
+    AppState, diet,
     error::{ApiError, ErrorBody},
     push::{self, Delivery, Device, Message},
 };
@@ -37,28 +41,40 @@ pub fn router() -> OpenApiRouter<AppState> {
 #[serde(rename_all = "snake_case")]
 #[sqlx(rename_all = "snake_case")]
 enum Kind {
+    LogMeals,
     WeighIn,
 }
 
 impl Kind {
     fn message(self) -> Message<'static> {
+        // The text shows on the lock screen, so it must not contain any numbers.
         match self {
-            // The text shows on the lock screen, so it must not contain any numbers.
-            Self::WeighIn => Message {
-                title: "Time to weigh in",
-                body: "Step on the scale and enter your weight.",
+            Self::LogMeals => Message {
+                title: "Segna i tuoi pasti",
+                body: "Spunta quello che hai mangiato oggi e aggiungi gli extra.",
                 page: "/",
+                valid_for: Duration::from_secs(3 * 60 * 60),
+            },
+            Self::WeighIn => Message {
+                title: "È ora di pesarsi",
+                body: "Sali sulla bilancia e inserisci il tuo peso.",
+                page: "/weight",
                 valid_for: Duration::from_secs(4 * 60 * 60),
             },
         }
     }
 
     /// Whether the user already did what the reminder is about.
-    async fn is_done(self, pool: &SqlitePool, day: &str) -> Result<bool, sqlx::Error> {
-        let sql = match self {
-            Self::WeighIn => "SELECT EXISTS (SELECT 1 FROM weigh_in WHERE day = ?)",
-        };
-        sqlx::query_scalar(sql).bind(day).fetch_one(pool).await
+    async fn is_done(self, pool: &SqlitePool, day: Date) -> Result<bool, sqlx::Error> {
+        match self {
+            Self::LogMeals => diet::is_day_logged(pool, day).await,
+            Self::WeighIn => {
+                sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM weigh_in WHERE day = ?)")
+                    .bind(day.to_string())
+                    .fetch_one(pool)
+                    .await
+            }
+        }
     }
 }
 
@@ -111,7 +127,7 @@ pub async fn send_due(pool: &SqlitePool, now: Timestamp) -> Result<()> {
             && late_by >= SignedDuration::ZERO
             && late_by < LATE_LIMIT
             && reminder.last_sent_on.as_ref() != Some(&today);
-        if !due || reminder.kind.is_done(pool, &today).await? {
+        if !due || reminder.kind.is_done(pool, now.date()).await? {
             continue;
         }
         // Without any success it is tried again in a minute.
@@ -219,11 +235,13 @@ async fn put_device(
 ) -> Result<StatusCode, ApiError> {
     if let Err(error) = device.validate() {
         return Err(ApiError::Invalid(format!(
-            "This browser's notifications are not supported: {error}."
+            "Le notifiche di questo browser non sono supportate. Dettagli tecnici: {error}."
         )));
     }
     if TimeZone::get(&timezone).is_err() {
-        return Err(ApiError::Invalid(format!("Unknown time zone {timezone}.")));
+        return Err(ApiError::Invalid(format!(
+            "Fuso orario sconosciuto: {timezone}."
+        )));
     }
     let mut transaction = state.pool.begin().await?;
     sqlx::query(
@@ -278,7 +296,7 @@ async fn send_test(
     State(state): State<AppState>,
     Json(DeviceId { endpoint }): Json<DeviceId>,
 ) -> Result<StatusCode, ApiError> {
-    let turned_off = || ApiError::Invalid("Turn notifications off and on again.".into());
+    let turned_off = || ApiError::Invalid("Disattiva e riattiva le notifiche.".into());
     let device: Device = sqlx::query_as(
         "SELECT endpoint, p256dh, auth, app_url FROM push_device WHERE endpoint = ?",
     )
@@ -287,8 +305,8 @@ async fn send_test(
     .await?
     .ok_or_else(turned_off)?;
     let message = Message {
-        title: "Papfit notifications work",
-        body: "This is a test.",
+        title: "Le notifiche di Papfit funzionano",
+        body: "Questa è una prova.",
         page: "/notifications",
         valid_for: Duration::from_secs(5 * 60),
     };
@@ -315,14 +333,16 @@ async fn put_reminder(
     Json(mut schedule): Json<Schedule>,
 ) -> Result<StatusCode, ApiError> {
     let time = Time::strptime(TIME_FORMAT, &schedule.time)
-        .map_err(|_| ApiError::Invalid("Enter the time as hours and minutes.".into()))?;
+        .map_err(|_| ApiError::Invalid("Inserisci l'orario in ore e minuti.".into()))?;
     schedule.weekdays.sort_unstable();
     schedule.weekdays.dedup();
     if schedule.weekdays.iter().any(|day| !(1..=7).contains(day)) {
-        return Err(ApiError::Invalid("Weekdays go from 1 to 7.".into()));
+        return Err(ApiError::Invalid(
+            "I giorni della settimana vanno da 1 a 7.".into(),
+        ));
     }
     if schedule.enabled && schedule.weekdays.is_empty() {
-        return Err(ApiError::Invalid("Choose at least one day.".into()));
+        return Err(ApiError::Invalid("Scegli almeno un giorno.".into()));
     }
     let weekdays = serde_json::to_string(&schedule.weekdays).context("cannot store weekdays")?;
     // A new time later today should still be used, even if a reminder was already sent.

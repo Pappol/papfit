@@ -1,9 +1,31 @@
-const LOCALE = 'en-GB';
+import type { MealKind, MealStatus } from '#lib/api.ts';
+
+const LOCALE = 'it-IT';
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const MEAL_NAMES: Record<MealKind, string> = {
+	breakfast: 'Colazione',
+	morning_snack: 'Spuntino',
+	lunch: 'Pranzo',
+	afternoon_snack: 'Merenda',
+	dinner: 'Cena'
+};
+
+const FEMININE_MEALS: MealKind[] = ['breakfast', 'afternoon_snack', 'dinner'];
+
+/** Says that a meal was eaten or skipped, in the gender of its name. */
+export function formatStatus(meal: MealKind, status: MealStatus): string {
+	const ending = FEMININE_MEALS.includes(meal) ? 'a' : 'o';
+	return (status === 'eaten' ? 'mangiat' : 'saltat') + ending;
+}
 
 /** Days since 1970, for a day written as 2026-12-31. */
 export function dayNumber(day: string): number {
 	return Date.parse(`${day}T00:00:00Z`) / DAY_MS;
+}
+
+export function addDays(day: string, days: number): string {
+	return new Date((dayNumber(day) + days) * DAY_MS).toISOString().slice(0, 10);
 }
 
 export function today(): string {
@@ -18,12 +40,27 @@ export function formatDay(day: string | number, options: Intl.DateTimeFormatOpti
 
 export const formatDate = (day: string | number) => formatDay(day, { dateStyle: 'medium' });
 
+export const formatTime = (time: string) =>
+	new Date(time).toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
+
+/** With one decimal at most. */
+export const formatNumber = (value: number) =>
+	value.toLocaleString(LOCALE, { maximumFractionDigits: 1 });
+
 export const formatKg = (kg: number) =>
 	kg.toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+export const formatKcal = (kcal: number) => `${formatNumber(Math.round(kcal))} kcal`;
 
 /** A change with its sign, using a real minus and no sign for zero. */
 export const formatChange = (kg: number) =>
 	`${kg >= 0.05 ? '+' : kg <= -0.05 ? '−' : ''}${formatKg(Math.abs(kg))}`;
+
+/** Reads a whole number, which may have separators between thousands as in 1,200 or 1.200. */
+export function parseWholeNumber(text: string): number | null {
+	const trimmed = text.trim();
+	return /^(\d+|\d{1,3}([.,\s]\d{3})+)$/.test(trimmed) ? Number(trimmed.replace(/\D/g, '')) : null;
+}
 
 /** Reads a number typed with a decimal point or, as on Italian keyboards, a comma. */
 export function parseNumber(text: string): number | null {
