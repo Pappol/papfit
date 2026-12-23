@@ -4,7 +4,8 @@
 		plan: 'M4 6h16M4 12h16M4 18h10',
 		training: 'M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12',
 		weight: 'M3 7l6 4 4 1 8 6',
-		bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15ZM10 21h4',
+		settings:
+			'M4 8h8M18 8h2M4 16h2M12 16h8M12 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0M6 16a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
 		check: 'M5 12.5l4.5 4.5L19 7.5',
 		left: 'M15 5l-7 7 7 7',
 		right: 'M9 5l7 7-7 7',

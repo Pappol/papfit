@@ -44,6 +44,14 @@
 <Problem {task} />
 
 <section>
+	<h2>Promemoria</h2>
+	<p class="prose">
+		Scegli quando ricevere i promemoria e attiva le notifiche su questo dispositivo.
+	</p>
+	<p><a href="/notifications">Vai ai promemoria</a></p>
+</section>
+
+<section>
 	<h2>Aspetto</h2>
 	<ThemePicker />
 </section>

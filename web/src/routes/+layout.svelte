@@ -14,8 +14,14 @@
 		{ path: '/plan', name: 'Pasti', icon: 'plan' },
 		{ path: '/training', name: 'Attività', icon: 'training' },
 		{ path: '/weight', name: 'Peso', icon: 'weight' },
-		{ path: '/notifications', name: 'Promemoria', icon: 'bell' }
+		{ path: '/status', name: 'Impostazioni', icon: 'settings' }
 	] as const;
+
+	/** Marks the tab of the open page. Reminders are part of the settings. */
+	function current(path: string) {
+		if (page.url.pathname === path) return 'page';
+		if (path === '/status' && page.url.pathname === '/notifications') return 'true';
+	}
 
 	let { children } = $props();
 
@@ -31,7 +37,7 @@
 <nav>
 	<strong>Papfit</strong>
 	{#each PAGES as { path, name, icon } (path)}
-		<a href={path} aria-current={page.url.pathname === path ? 'page' : undefined}>
+		<a href={path} aria-current={current(path)}>
 			<Icon name={icon} />
 			{name}
 		</a>
@@ -50,14 +56,10 @@
 	</p>
 {/if}
 <main>{@render children()}</main>
-<footer>
-	{#if page.url.pathname !== '/status'}<a href="/status">Impostazioni</a>{/if}
-</footer>
 
 <style>
 	nav,
 	main,
-	footer,
 	.notice {
 		box-sizing: border-box;
 		max-width: 66rem;
@@ -66,7 +68,8 @@
 	}
 
 	main {
-		padding-top: calc(1.5rem + env(safe-area-inset-top));
+		padding-block: calc(1.5rem + env(safe-area-inset-top))
+			calc(6.5rem + env(safe-area-inset-bottom));
 	}
 
 	.notice {
@@ -115,18 +118,6 @@
 		font-weight: 500;
 	}
 
-	footer {
-		padding-block: 1.5rem calc(5.5rem + env(safe-area-inset-bottom));
-	}
-
-	footer a {
-		display: inline-block;
-		min-height: 2.75rem;
-		color: var(--text-muted);
-		font-size: 0.875rem;
-		line-height: 2.75rem;
-	}
-
 	@media (min-width: 56rem) {
 		nav {
 			position: static;
@@ -158,11 +149,7 @@
 		}
 
 		main {
-			padding-top: 2.5rem;
-		}
-
-		footer {
-			padding-bottom: 2rem;
+			padding-block: 2.5rem 4rem;
 		}
 	}
 </style>

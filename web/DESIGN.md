@@ -15,6 +15,8 @@ Anthropic's or Claude's name or logo in the interface.
   Only weights 400, 500 and 600. Sentence case everywhere, never tracked capitals.
 - **Layout:** no cards. Sections are separated by space and one hairline. Everything aligns left. On a wide
   screen, `.columns` places a summary beside the details.
+- **Navigation:** five tabs at most, so that they fit a phone. Impostazioni is the last one and holds what is
+  rarely changed, reminders included. Never repeat a link to it on every page.
 - **One bold element per screen**, and everything around it stays quiet. On Today it is the day bar.
 - **Controls:** at least 44 px high. One filled `.primary` button per form; everything else is `.quiet`.
   Usual extras are outlined buttons that wrap, because each one adds itself with a single tap.
