@@ -1,19 +1,25 @@
 <script lang="ts">
 	import { getDietPlan, startStandardPlan, type DietPlan, type PlannedMeal } from '#lib/api.ts';
 	import BodyForm from '#lib/BodyForm.svelte';
-	import { formatDate, formatKcal, formatNumber, MEAL_NAMES, today } from '#lib/format.ts';
+	import {
+		formatDate,
+		formatKcal,
+		formatNumber,
+		MEAL_NAMES,
+		today,
+		WEEKDAYS,
+		weekdayIndex
+	} from '#lib/format.ts';
 	import Icon from '#lib/Icon.svelte';
 	import MealItems from '#lib/MealItems.svelte';
 	import Problem from '#lib/Problem.svelte';
 	import { Task } from '#lib/task.svelte.ts';
 
-	const WEEKDAYS = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
-
 	let diet = $state.raw<DietPlan>();
 	let editingBody = $state(false);
 	const task = new Task();
 
-	const todayIndex = (new Date().getDay() + 6) % 7;
+	const todayIndex = weekdayIndex(today());
 	/** Smaller differences are not worth new portions after every weigh-in. */
 	const ADJUST_FROM_KCAL = 50;
 	const outdated = $derived(

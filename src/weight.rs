@@ -52,7 +52,7 @@ pub struct Goal {
 }
 
 #[derive(Debug, PartialEq, Serialize, ToSchema)]
-struct Milestone {
+pub struct Milestone {
     lost_kg: f64,
     /// The trend weight that reaches this milestone.
     kg: f64,
@@ -193,6 +193,39 @@ pub async fn load_goal(pool: &SqlitePool) -> Result<Option<Goal>, sqlx::Error> {
     sqlx::query_as("SELECT height_cm, target_kg FROM goal")
         .fetch_optional(pool)
         .await
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct WeightReport {
+    trend_kg: f64,
+    /// Compared with the last weight before this period. Missing without one.
+    change_kg: Option<f64>,
+    /// Missing without a goal, and zero once it is reached.
+    to_goal_kg: Option<f64>,
+    /// The milestones reached in this period.
+    milestones: Vec<Milestone>,
+}
+
+pub async fn report(
+    pool: &SqlitePool,
+    from: Date,
+    to: Date,
+) -> Result<Option<WeightReport>, sqlx::Error> {
+    let mut weigh_ins = trend(load_weigh_ins(pool).await?);
+    weigh_ins.retain(|w| w.day <= to);
+    let Some(latest) = weigh_ins.last().filter(|w| w.day >= from) else {
+        return Ok(None);
+    };
+    let before = weigh_ins.iter().rev().find(|w| w.day < from);
+    let target_kg = load_goal(pool).await?.map(|g| g.target_kg);
+    let mut milestones = milestones(&weigh_ins, target_kg);
+    milestones.retain(|m| m.reached_on.is_some_and(|day| day >= from));
+    Ok(Some(WeightReport {
+        trend_kg: latest.trend_kg,
+        change_kg: before.map(|b| latest.trend_kg - b.trend_kg),
+        to_goal_kg: target_kg.map(|target| (latest.trend_kg - target).max(0.0)),
+        milestones,
+    }))
 }
 
 pub async fn latest_trend(pool: &SqlitePool) -> Result<Option<f64>, sqlx::Error> {

@@ -58,6 +58,60 @@ export type Day = {
 	extras: Extra[];
 };
 
+export type Sport = 'walking' | 'cycling' | 'home' | 'running' | 'swimming' | 'other';
+
+export type Season = 'warm' | 'cold';
+
+export type Workout = { sport: Sport; name: string; minutes: number; steps: string[] };
+
+export type TrainingStatus = {
+	plan: { starts_on: string; level: number; season: Season; week: (Workout | null)[] } | null;
+	levels: number;
+	season: Season;
+	suggested_level: number | null;
+};
+
+export type WorkoutStatus = 'done' | 'skipped';
+
+export type DayWorkout = Workout & {
+	status: WorkoutStatus | null;
+	done_minutes: number;
+	kcal: number | null;
+};
+
+/** Something done outside the plan. */
+export type Session = { id: number; sport: Sport; minutes: number; kcal: number | null };
+
+export type TrainingDay = {
+	day: string;
+	planned: DayWorkout | null;
+	sessions: Session[];
+	has_plan: boolean;
+};
+
+export type Report = {
+	from: string;
+	to: string;
+	weight: {
+		trend_kg: number;
+		change_kg: number | null;
+		to_goal_kg: number | null;
+		milestones: Milestone[];
+	} | null;
+	diet: {
+		planned_meals: number;
+		eaten_meals: number;
+		skipped_meals: number;
+		extras: number;
+		extras_kcal: number;
+		/** Only days with every meal logged count towards the averages. */
+		complete_days: number;
+		average_kcal: number | null;
+		average_target_kcal: number | null;
+	};
+	training: { planned: number; done: number; minutes: number; kcal: number };
+};
+
 export type Schedule = {
 	enabled: boolean;
 	/** Local time, such as 07:30. */
@@ -66,7 +120,7 @@ export type Schedule = {
 	weekdays: number[];
 };
 
-export type Reminder = Schedule & { kind: 'log_meals' | 'weigh_in' };
+export type Reminder = Schedule & { kind: 'log_meals' | 'weekly_report' | 'weigh_in' };
 
 export type Notifications = { public_key: string; reminders: Reminder[] };
 
@@ -154,6 +208,41 @@ export async function addExtra(day: string, name: string, kcal: number) {
 
 export async function deleteExtra(id: number) {
 	await send('DELETE', `/diet/extras/${id}`);
+}
+
+export async function getTrainingPlan(): Promise<TrainingStatus> {
+	return (await send('GET', '/training/plan')).json();
+}
+
+export async function startTrainingPlan(starts_on: string, level: number) {
+	await send('POST', '/training/plan/standard', { starts_on, level });
+}
+
+export async function getTrainingDay(day: string): Promise<TrainingDay> {
+	return (await send('GET', `/training/days/${day}`)).json();
+}
+
+/** The week that the day is in, starting on Monday. */
+export async function getTrainingWeek(day: string): Promise<TrainingDay[]> {
+	return (await send('GET', `/training/weeks/${day}`)).json();
+}
+
+/** Without a status, the workout goes back to being only planned. */
+export async function logWorkout(day: string, status: WorkoutStatus | null, minutes?: number) {
+	const path = `/training/days/${day}/planned`;
+	await (status ? send('PUT', path, { status, minutes }) : send('DELETE', path));
+}
+
+export async function addSession(day: string, sport: Sport, minutes: number) {
+	await send('POST', `/training/days/${day}/sessions`, { sport, minutes });
+}
+
+export async function deleteSession(id: number) {
+	await send('DELETE', `/training/sessions/${id}`);
+}
+
+export async function getReport(day: string): Promise<Report> {
+	return (await send('GET', `/report/${day}`)).json();
 }
 
 export async function getNotifications(): Promise<Notifications> {

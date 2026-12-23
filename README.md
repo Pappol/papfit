@@ -3,9 +3,9 @@
 A self-hosted tracker for diet, weight and exercise, made for one person and a Raspberry Pi. It is one
 small Rust server with a SQLite database and a web app that installs on the phone's Home Screen.
 
-Papfit is at an early stage. So far it has a weekly meal plan with a food log, weight tracking with a
-smoothed trend, a goal and milestones, and reminders. Training comes next, followed by reviews by an AI
-model.
+Papfit is at an early stage. So far it has a weekly meal plan with a food log, a light training plan that
+follows the seasons, weight tracking with a smoothed trend, a goal and milestones, a weekly report and
+reminders. Reviews by an AI model come next.
 
 > [!WARNING]
 > Papfit has no login. Run it on a private network such as [Tailscale](https://tailscale.com), and never

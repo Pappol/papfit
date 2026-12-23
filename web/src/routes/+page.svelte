@@ -3,25 +3,28 @@
 		addExtra,
 		deleteExtra,
 		getDay,
+		getTrainingDay,
 		logMeal,
 		type Day,
 		type Extra,
 		type MealKind,
-		type MealStatus
+		type MealStatus,
+		type TrainingDay
 	} from '#lib/api.ts';
 	import DayBar from '#lib/DayBar.svelte';
 	import ExtraForm from '#lib/ExtraForm.svelte';
 	import { addDays, formatDay, formatKcal, formatNumber, today } from '#lib/format.ts';
-	import Icon from '#lib/Icon.svelte';
 	import MealList from '#lib/MealList.svelte';
+	import PeriodHeader from '#lib/PeriodHeader.svelte';
 	import Problem from '#lib/Problem.svelte';
 	import { Task } from '#lib/task.svelte.ts';
+	import TrainingSection from '#lib/TrainingSection.svelte';
 
 	let day = $state(today());
 	/** The day of the last visit, to notice when a new one has started. */
 	let lastToday = today();
 	/** Stays on screen, dimmed, while another day loads. */
-	let loaded = $state.raw<{ day: string; data: Day }>();
+	let loaded = $state.raw<{ day: string; data: Day; training: TrainingDay }>();
 	/** The last deleted extra, to be able to put it back. */
 	let deleted = $state.raw<Extra>();
 	const task = new Task();
@@ -45,9 +48,9 @@
 
 	async function refresh() {
 		const requested = day;
-		const result = await getDay(requested);
+		const [data, training] = await Promise.all([getDay(requested), getTrainingDay(requested)]);
 		// A slow answer must not replace the day that was opened after it.
-		if (requested === day) loaded = { day: requested, data: result };
+		if (requested === day) loaded = { day: requested, data, training };
 	}
 
 	const load = () => task.run(refresh);
@@ -63,8 +66,11 @@
 	function save(change: (day: string) => Promise<void>) {
 		if (task.busy) return;
 		const changed = day;
+		let saved = false;
 		task.run(async () => {
-			await change(changed);
+			// Trying again after only the refresh failed must not add the same thing twice.
+			if (!saved) await change(changed);
+			saved = true;
 			await refresh();
 		});
 	}
@@ -106,22 +112,14 @@
 
 <div class="columns">
 	<div>
-		<header>
-			<div>
-				<h1>{title}</h1>
-				<p class="muted">{date}</p>
-			</div>
-			<button aria-label="Giorno precedente" onclick={() => show(addDays(day, -1))}>
-				<Icon name="left" />
-			</button>
-			<button
-				aria-label="Giorno successivo"
-				disabled={day >= today()}
-				onclick={() => show(addDays(day, 1))}
-			>
-				<Icon name="right" />
-			</button>
-		</header>
+		<PeriodHeader
+			{title}
+			subtitle={date}
+			previousLabel="Giorno precedente"
+			nextLabel="Giorno successivo"
+			onprevious={() => show(addDays(day, -1))}
+			onnext={day < today() ? () => show(addDays(day, 1)) : undefined}
+		/>
 
 		{#if data}
 			<div class={{ stale: !current }}>
@@ -132,7 +130,7 @@
 						</p>
 					{/if}
 					<p class="prose">Per questo giorno non c'è un piano pasti.</p>
-					<a href="/plan">Vai al piano pasti</a>
+					<p><a href="/plan">Vai al piano pasti</a></p>
 				{:else}
 					<p class="figure">
 						{#if left < 0 && left >= -ROUNDING_KCAL}
@@ -144,6 +142,7 @@
 					</p>
 					<DayBar {data} target={data.target_kcal} />
 				{/if}
+				<a class="report" href="/report">Report settimanale</a>
 			</div>
 		{:else if !task.error}
 			<p class="muted">Caricamento…</p>
@@ -203,6 +202,12 @@
 				</div>
 				<ExtraForm {day} onsaved={load} />
 			</section>
+
+			{#if loaded}
+				{#key loaded.day}
+					<TrainingSection training={loaded.training} busy={task.busy} {save} />
+				{/key}
+			{/if}
 		</div>
 	{/if}
 </div>
@@ -214,37 +219,16 @@
 		transition: opacity 150ms 200ms;
 	}
 
-	header {
-		display: flex;
-		align-items: start;
-		margin-bottom: 1.75rem;
-	}
-
-	header div {
-		flex: 1;
-	}
-
-	h1 {
-		margin: 0;
-	}
-
-	header p {
-		margin: 0.125rem 0 0;
-	}
-
-	header button {
-		display: grid;
-		place-items: center;
-		width: 2.75rem;
-		padding: 0;
-	}
-
-	header button:last-child {
-		margin-right: -0.625rem;
-	}
-
 	.figure + .prose {
 		margin-top: 1rem;
+	}
+
+	.report {
+		display: inline-block;
+		margin-top: 0.75rem;
+		color: var(--text-muted);
+		font-size: 0.875rem;
+		line-height: 2.75rem;
 	}
 
 	h2 {

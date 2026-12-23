@@ -7,12 +7,17 @@
 		log_meals: {
 			title: 'Pasti',
 			label: 'Ricordami di segnare i pasti',
-			skipped: 'Non arriva se hai già spuntato o saltato tutti i pasti del piano.'
+			note: 'Non arriva se hai già spuntato o saltato tutti i pasti del piano.'
+		},
+		weekly_report: {
+			title: 'Report settimanale',
+			label: 'Avvisami quando il report settimanale è pronto',
+			note: 'Il riepilogo di peso, pasti e attività della settimana.'
 		},
 		weigh_in: {
 			title: 'Pesata',
 			label: 'Ricordami di pesarmi',
-			skipped: 'Non arriva se quel giorno hai già inserito il peso.'
+			note: 'Non arriva se quel giorno hai già inserito il peso.'
 		}
 	};
 	const texts = $derived(TEXTS[reminder.kind]);
@@ -71,7 +76,7 @@
 		/>
 	</label>
 	{#if enabled}
-		<p class="prose">{texts.skipped}</p>
+		<p class="prose">{texts.note}</p>
 		<fieldset>
 			<legend>Giorni</legend>
 			{#each DAYS as day, i (day)}

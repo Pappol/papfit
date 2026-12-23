@@ -6,7 +6,10 @@ mod error;
 mod origin;
 pub mod push;
 pub mod reminders;
+mod report;
 mod standard_diet;
+mod standard_training;
+mod training;
 pub mod web;
 mod weight;
 

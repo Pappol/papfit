@@ -1,4 +1,4 @@
-import type { MealKind, MealStatus } from '#lib/api.ts';
+import type { MealKind, MealStatus, Sport } from '#lib/api.ts';
 
 const LOCALE = 'it-IT';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -10,6 +10,25 @@ export const MEAL_NAMES: Record<MealKind, string> = {
 	afternoon_snack: 'Merenda',
 	dinner: 'Cena'
 };
+
+export const SPORT_NAMES: Record<Sport, string> = {
+	walking: 'Camminata',
+	cycling: 'Bici',
+	home: 'Esercizi a casa',
+	running: 'Corsa',
+	swimming: 'Nuoto',
+	other: 'Altro'
+};
+
+export const WEEKDAYS = [
+	'Lunedì',
+	'Martedì',
+	'Mercoledì',
+	'Giovedì',
+	'Venerdì',
+	'Sabato',
+	'Domenica'
+];
 
 const FEMININE_MEALS: MealKind[] = ['breakfast', 'afternoon_snack', 'dinner'];
 
@@ -27,6 +46,9 @@ export function dayNumber(day: string): number {
 export function addDays(day: string, days: number): string {
 	return new Date((dayNumber(day) + days) * DAY_MS).toISOString().slice(0, 10);
 }
+
+/** Monday is 0. The first day of 1970 was a Thursday. */
+export const weekdayIndex = (day: string) => (dayNumber(day) + 3) % 7;
 
 export function today(): string {
 	const now = new Date();
@@ -51,6 +73,10 @@ export const formatKg = (kg: number) =>
 	kg.toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export const formatKcal = (kcal: number) => `${formatNumber(Math.round(kcal))} kcal`;
+
+/** How long an activity took and roughly what it used, if known. */
+export const formatEffort = (minutes: number, kcal: number | null) =>
+	`${minutes} min${kcal === null ? '' : `, circa ${formatKcal(kcal)}`}`;
 
 /** A change with its sign, using a real minus and no sign for zero. */
 export const formatChange = (kg: number) =>

@@ -317,7 +317,7 @@ pub async fn is_day_logged(pool: &SqlitePool, day: Date) -> Result<bool, sqlx::E
 }
 
 #[derive(Serialize, ToSchema)]
-struct DayMeal {
+pub struct DayMeal {
     #[serde(flatten)]
     planned: PlannedMeal,
     kcal: i64,
@@ -326,40 +326,43 @@ struct DayMeal {
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
-struct Extra {
+pub struct Extra {
     id: i64,
     name: Option<String>,
-    kcal: i64,
+    pub kcal: i64,
 }
 
 #[derive(Serialize, ToSchema)]
-struct Day {
+pub struct Day {
     /// Missing on days before the first plan.
-    target_kcal: Option<i64>,
+    pub target_kcal: Option<i64>,
     /// Meals eaten and extras. Meals that are only planned do not count.
-    eaten_kcal: i64,
-    meals: Vec<DayMeal>,
-    extras: Vec<Extra>,
+    pub eaten_kcal: i64,
+    pub meals: Vec<DayMeal>,
+    pub extras: Vec<Extra>,
 }
 
-/// Get the planned meals of a day and what was eaten.
-#[utoipa::path(
-    get,
-    path = "/diet/days/{day}",
-    params(("day" = String, Path, format = Date)),
-    responses((status = 200, body = Day))
-)]
-async fn get_day(
-    State(state): State<AppState>,
-    Path(day): Path<Date>,
-) -> Result<Json<Day>, ApiError> {
-    let plan = load_plan_for(&state.pool, day).await?;
+impl Day {
+    /// How many meals were eaten and how many were skipped.
+    pub fn count_logged(&self) -> (usize, usize) {
+        let count = |status| {
+            self.meals
+                .iter()
+                .filter(|m| m.status == Some(status))
+                .count()
+        };
+        (count(Status::Eaten), count(Status::Skipped))
+    }
+}
+
+pub async fn load_day(pool: &SqlitePool, day: Date) -> Result<Day, sqlx::Error> {
+    let plan = load_plan_for(pool, day).await?;
     let target_kcal = plan.as_ref().map(|p| p.target_kcal);
     let planned = plan.map(|p| p.into_meals_of(day)).unwrap_or_default();
 
     let mut meals: BTreeMap<Meal, (PlannedMeal, Option<Status>)> =
         planned.into_iter().map(|p| (p.meal, (p, None))).collect();
-    for LoggedMeal { status, planned } in load_logged_meals(&state.pool, day).await? {
+    for LoggedMeal { status, planned } in load_logged_meals(pool, day).await? {
         meals.insert(planned.meal, (planned, Some(status)));
     }
     let meals: Vec<_> = meals
@@ -373,16 +376,30 @@ async fn get_day(
     let extras: Vec<Extra> =
         sqlx::query_as("SELECT id, name, kcal FROM extra WHERE day = ? ORDER BY id")
             .bind(day.to_string())
-            .fetch_all(&state.pool)
+            .fetch_all(pool)
             .await?;
 
     let eaten = meals.iter().filter(|m| m.status == Some(Status::Eaten));
-    Ok(Json(Day {
+    Ok(Day {
         target_kcal,
         eaten_kcal: eaten.map(|m| m.kcal).sum::<i64>() + extras.iter().map(|e| e.kcal).sum::<i64>(),
         meals,
         extras,
-    }))
+    })
+}
+
+/// Get the planned meals of a day and what was eaten.
+#[utoipa::path(
+    get,
+    path = "/diet/days/{day}",
+    params(("day" = String, Path, format = Date)),
+    responses((status = 200, body = Day))
+)]
+async fn get_day(
+    State(state): State<AppState>,
+    Path(day): Path<Date>,
+) -> Result<Json<Day>, ApiError> {
+    Ok(Json(load_day(&state.pool, day).await?))
 }
 
 #[derive(Deserialize, ToSchema)]
