@@ -4,7 +4,7 @@ A self-hosted tracker for diet, weight, exercise and sleep, made for one person 
 one small Rust server with a SQLite database and a web app that installs on the phone's Home Screen.
 
 Papfit is at an early stage. So far it has a weekly meal plan with meal swaps, a shopping list and a food
-log, a light training plan that follows the seasons, weight tracking with a smoothed trend, a goal and
+log with calories of 22,000 foods, a light training plan that follows the seasons, weight tracking with a smoothed trend, a goal and
 milestones, a sleep log with charts, a weekly report, patterns such as extras after short nights, and
 reminders. An AI model can review the progress and adjust both plans.
 
@@ -58,6 +58,7 @@ The API description is at `/api/openapi.json`. `cargo run -- --help` lists the o
 | Path | Contents |
 |---|---|
 | `src/` | Server: API, database and backups |
+| `foods/` | Calories of common foods, with their sources and licences |
 | `migrations/` | Database changes, applied when the server starts |
 | `web/` | Web app, built with SvelteKit and embedded in the server |
 | `deploy/` | Update scripts for the Raspberry Pi |
@@ -71,4 +72,4 @@ being published.
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE), except for the food data, which has [its own licences](foods/README.md).

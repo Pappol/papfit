@@ -64,6 +64,14 @@ export type DayMeal = PlannedMeal & {
 
 export type QuickExtra = { name: string; kcal: number };
 
+export type Food = {
+	name: string;
+	brand: string | null;
+	/** In 100 g, or in 100 ml if that is the unit. */
+	kcal_per_100: number;
+	unit: 'g' | 'ml';
+};
+
 export type Extra = { id: number; name: string | null; kcal: number };
 
 export type Day = {
@@ -306,6 +314,11 @@ export async function deleteExtra(id: number) {
 
 export async function getQuickExtras(): Promise<QuickExtra[]> {
 	return (await send('GET', '/diet/quick-extras')).json();
+}
+
+/** The best match first. */
+export async function searchFoods(query: string): Promise<Food[]> {
+	return (await send('GET', `/foods?q=${encodeURIComponent(query)}`)).json();
 }
 
 export async function getShopping(): Promise<Shopping> {

@@ -18,6 +18,7 @@
 	} from '#lib/api.ts';
 	import DayBar from '#lib/DayBar.svelte';
 	import ExtraForm from '#lib/ExtraForm.svelte';
+	import FoodSearch from '#lib/FoodSearch.svelte';
 	import { addDays, formatDay, formatKcal, formatNumber, today } from '#lib/format.ts';
 	import MealList from '#lib/MealList.svelte';
 	import PeriodHeader from '#lib/PeriodHeader.svelte';
@@ -240,6 +241,9 @@
 						</p>
 					{/if}
 				</div>
+				{#key loaded?.day}
+					<FoodSearch busy={task.busy} onadd={add} />
+				{/key}
 				<QuickExtras
 					extras={quickExtras}
 					busy={task.busy}

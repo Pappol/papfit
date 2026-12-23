@@ -5,8 +5,8 @@ use utoipa::{OpenApi, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    AppState, ai, backup, diet, example, patterns, reminders, report, shopping, sleep, swaps,
-    training, weight,
+    AppState, ai, backup, diet, example, foods, patterns, reminders, report, shopping, sleep,
+    swaps, training, weight,
 };
 
 #[derive(OpenApi)]
@@ -24,6 +24,7 @@ pub fn router(state: AppState) -> Router {
                 .routes(routes!(health))
                 .merge(weight::router())
                 .merge(diet::router())
+                .merge(foods::router())
                 .merge(swaps::router())
                 .merge(shopping::router())
                 .merge(training::router())

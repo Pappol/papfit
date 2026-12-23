@@ -4,6 +4,7 @@
 !build.rs
 !src
 !migrations
+!foods/*.tsv
 !web
 web/node_modules
 web/build
