@@ -20,6 +20,7 @@
 	import PeriodHeader from '#lib/PeriodHeader.svelte';
 	import Problem from '#lib/Problem.svelte';
 	import SleepSection from '#lib/SleepSection.svelte';
+	import { source } from '#lib/source.svelte.ts';
 	import { Task } from '#lib/task.svelte.ts';
 	import TrainingSection from '#lib/TrainingSection.svelte';
 
@@ -139,6 +140,9 @@
 					{/if}
 					<p class="prose">Per questo giorno non c'è un piano pasti.</p>
 					<p><a href="/plan">Vai al piano pasti</a></p>
+					{#if day === today() && !source.isExample}
+						<p><a href="/status">Prova con dati di esempio</a></p>
+					{/if}
 				{:else}
 					<p class="figure">
 						{#if left < 0 && left >= -ROUNDING_KCAL}

@@ -6,7 +6,7 @@ use axum::{
     response::Response,
 };
 use http_body_util::BodyExt;
-use papfit::{AppState, app, backup, db};
+use papfit::{AppState, Example, app, backup, db};
 use serde_json::Value;
 use sqlx::{
     SqlSafeStr, SqlitePool,
@@ -19,6 +19,7 @@ async fn state(dir: &TempDir) -> AppState {
     AppState {
         pool: db::open(&dir.path().join("papfit.db")).await.unwrap(),
         backup_dir: dir.path().join("backups"),
+        example: Example::default(),
     }
 }
 
@@ -120,7 +121,9 @@ async fn migrations_back_up_existing_data_first() {
     const FIRST: (i64, &str) = (1, "CREATE TABLE a (id INTEGER)");
     const SECOND: (i64, &str) = (2, "CREATE TABLE b (id INTEGER)");
     let dir = TempDir::new().unwrap();
-    let AppState { pool, backup_dir } = state(&dir).await;
+    let AppState {
+        pool, backup_dir, ..
+    } = state(&dir).await;
 
     assert_eq!(
         migrate(&pool, &[FIRST], &backup_dir).await,

@@ -24,8 +24,12 @@ send plans that start at once. The goal is losing weight slowly and for good, ne
 The address is in `PAPFIT_URL`. If it is not set, ask for it. The computer must be connected to Tailscale.
 
 ```sh
-curl --fail-with-body -sS "$PAPFIT_URL/api/v1/ai/context?weeks=4"
+curl --fail-with-body -sS -D "$DIR/headers.txt" "$PAPFIT_URL/api/v1/ai/context?weeks=4"
+grep -i '^papfit-data' "$DIR/headers.txt"
 ```
+
+`DIR` is the directory from the rules. `papfit-data: example` means that Papfit shows made-up data for
+trying the app. Tell the user that the review is only a test, and do not treat the data as theirs.
 
 Use `weeks=2` for a weekly review, 4 to 8 for a monthly one, and at most 12. Field descriptions are at
 `$PAPFIT_URL/api/openapi.json`.
@@ -98,10 +102,12 @@ for raw meat and fish.
 `reason` is shown in the app, in at most 600 characters. Say what changed and why.
 
 Send each plan with `dry_run` first, and fix what the server refuses. A refusal lists every problem. Never
-split a change into several plans to get around a limit. Then send it again with `dry_run` set to false:
+split a change into several plans to get around a limit. Then send it again with `dry_run` set to false.
+Always send back the `papfit-data` value from step 1, `own` or `example`, so that a plan never reaches the
+other data. If the server answers 409, the data was switched, so start again from step 1.
 
 ```sh
-curl --fail-with-body -sS -H 'content-type: application/json' -d @"$DIR/diet.json" "$PAPFIT_URL/api/v1/ai/diet-plan"
+curl --fail-with-body -sS -H 'content-type: application/json' -H 'papfit-data: own' -d @"$DIR/diet.json" "$PAPFIT_URL/api/v1/ai/diet-plan"
 ```
 
 The user has agreed that plans apply without approval, so do not ask for it.

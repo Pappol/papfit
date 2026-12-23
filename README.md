@@ -15,6 +15,11 @@ charts, a weekly report and reminders. An AI model can review the progress and a
 
 Follow [Set up Papfit on a Raspberry Pi](docs/raspberry-pi.md).
 
+## Try it with example data
+
+Under **Impostazioni**, turn on **Dati di esempio** to fill every screen with twelve weeks of made-up data.
+It is kept in memory, apart from your own data, and is gone when you turn it off or the server restarts.
+
 ## Review with Claude Code
 
 Every week or month, open [Claude Code](https://claude.com/claude-code) in a copy of this repository, on a

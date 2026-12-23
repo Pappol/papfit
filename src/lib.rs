@@ -4,6 +4,7 @@ pub mod backup;
 pub mod db;
 mod diet;
 mod error;
+mod example;
 mod origin;
 pub mod push;
 pub mod reminders;
@@ -18,6 +19,7 @@ mod weight;
 use std::path::PathBuf;
 
 use axum::{Router, middleware};
+pub use example::Example;
 use sqlx::SqlitePool;
 use tower_http::trace::TraceLayer;
 
@@ -25,11 +27,17 @@ use tower_http::trace::TraceLayer;
 pub struct AppState {
     pub pool: SqlitePool,
     pub backup_dir: PathBuf,
+    pub example: Example,
 }
 
 pub fn app(state: AppState) -> Router {
+    let example = state.example.clone();
     api::router(state)
         .fallback(web::serve)
+        .layer(middleware::from_fn_with_state(
+            example,
+            example::choose_data,
+        ))
         .layer(middleware::from_fn(origin::refuse_other_sites))
         .layer(TraceLayer::new_for_http())
 }
