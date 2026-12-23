@@ -177,6 +177,27 @@ export type Device = {
 };
 
 /** An error whose message can be shown to the user. */
+export type PatternGroup = { days: number; average: number | null };
+
+export type Pattern = {
+	question:
+		| 'short_night_extras'
+		| 'short_night_workouts'
+		| 'active_day_sleep'
+		| 'extras_day_quality'
+		| 'weekend_extras';
+	answer: 'too_few_days' | 'unclear' | 'different';
+	with: PatternGroup;
+	without: PatternGroup;
+};
+
+export type Patterns = {
+	patterns: Pattern[];
+	/** How many days each group needs. */
+	min_days: number;
+	min_sleep_minutes: number;
+};
+
 export class ApiError extends Error {}
 
 async function request(method: string, path: string, body?: unknown): Promise<Response> {
@@ -352,6 +373,10 @@ export async function saveSleepMinimum(minutes: number) {
 
 export async function getReport(day: string): Promise<Report> {
 	return (await send('GET', `/report/${day}`)).json();
+}
+
+export async function getPatterns(today: string): Promise<Patterns> {
+	return (await send('GET', `/patterns/${today}`)).json();
 }
 
 export async function startExample(today: string) {

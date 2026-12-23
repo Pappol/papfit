@@ -6,6 +6,7 @@ mod diet;
 mod error;
 mod example;
 mod origin;
+mod patterns;
 pub mod push;
 pub mod reminders;
 mod report;

@@ -213,14 +213,15 @@ async fn fill(api: &Router, pool: &SqlitePool, today: Date) -> Result<()> {
             continue;
         }
 
+        let minutes = SLEEP_MINUTES[pick(SLEEP_MINUTES.len())];
         if n % 13 != 7 {
-            let minutes = SLEEP_MINUTES[pick(SLEEP_MINUTES.len())];
             let quality = (minutes - 270) / 45 + n % 2;
             let night = json!({ "minutes": minutes, "quality": quality.clamp(1, 5) });
             send(api, "PUT", &format!("/sleep/nights/{day}"), night).await?;
         }
-        if n % 4 == 1 {
-            let (name, kcal) = EXTRAS[n as usize / 4 % EXTRAS.len()];
+        // Mostly after short nights, to show what a pattern looks like.
+        if (minutes < 420 && n % 5 != 0) || n % 16 == 1 {
+            let (name, kcal) = EXTRAS[n as usize / 3 % EXTRAS.len()];
             let extra = json!({ "name": name, "kcal": kcal });
             send(api, "POST", &format!("/diet/days/{day}/extras"), extra).await?;
         }

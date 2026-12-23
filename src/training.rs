@@ -307,7 +307,7 @@ pub struct TrainingDay {
     /// Missing on rest days and without a plan.
     pub planned: Option<DayWorkout>,
     pub sessions: Vec<Session>,
-    has_plan: bool,
+    pub has_plan: bool,
 }
 
 #[derive(sqlx::FromRow)]

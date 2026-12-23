@@ -65,6 +65,16 @@ async fn the_example_covers_every_part_of_the_app() {
     let report = get(&client, &format!("/report/{last_week}")).await;
     assert!(report["weight"].is_object() && report["sleep"].is_object());
 
+    let patterns = get(&client, &format!("/patterns/{}", today())).await;
+    let answers: Vec<_> = patterns["patterns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["answer"].as_str().unwrap())
+        .collect();
+    assert_eq!(answers[0], "different", "{patterns}");
+    assert!(answers.contains(&"unclear"), "{patterns}");
+
     // Left open, so that the user can try to enter something.
     let day = get(&client, &format!("/diet/days/{}", today())).await;
     assert_eq!(day["meals"][0]["status"], "eaten");
