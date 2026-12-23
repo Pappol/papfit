@@ -1,3 +1,5 @@
+import { source } from '#lib/source.svelte.ts';
+
 export type Health = {
 	healthy: boolean;
 	version: string;
@@ -164,16 +166,26 @@ export type Device = {
 export class ApiError extends Error {}
 
 async function request(method: string, path: string, body?: unknown): Promise<Response> {
+	let response: Response;
 	try {
-		return await fetch(`/api/v1${path}`, {
+		response = await fetch(`/api/v1${path}`, {
 			method,
-			headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+			headers: {
+				...source.headers,
+				...(body === undefined ? {} : { 'content-type': 'application/json' })
+			},
 			body: body === undefined ? undefined : JSON.stringify(body),
 			signal: AbortSignal.timeout(10_000)
 		});
 	} catch {
 		throw new ApiError('Il server non risponde. Controlla che Tailscale sia connesso.');
 	}
+	if (source.update(response)) {
+		// Everything on screen belongs to the other data. Never answers, because the page goes away.
+		location.reload();
+		return new Promise(() => {});
+	}
+	return response;
 }
 
 async function send(method: string, path: string, body?: unknown): Promise<Response> {
@@ -295,6 +307,14 @@ export async function saveSleepMinimum(minutes: number) {
 
 export async function getReport(day: string): Promise<Report> {
 	return (await send('GET', `/report/${day}`)).json();
+}
+
+export async function startExample(today: string) {
+	await send('POST', '/example', { today });
+}
+
+export async function stopExample() {
+	await send('DELETE', '/example');
 }
 
 export async function getNotifications(): Promise<Notifications> {

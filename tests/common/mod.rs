@@ -3,7 +3,7 @@ use axum::{
     http::{Request, StatusCode},
 };
 use http_body_util::BodyExt;
-use papfit::{AppState, app, db, push};
+use papfit::{AppState, Example, app, db, push};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tower::ServiceExt;
@@ -23,7 +23,11 @@ impl Client {
             .unwrap();
         push::ensure_key(&pool).await.unwrap();
         Self {
-            state: AppState { pool, backup_dir },
+            state: AppState {
+                pool,
+                backup_dir,
+                example: Example::default(),
+            },
             _dir: dir,
         }
     }

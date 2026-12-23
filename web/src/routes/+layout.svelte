@@ -7,6 +7,7 @@
 	import { page } from '$app/state';
 	import Icon from '#lib/Icon.svelte';
 	import { refreshDevice } from '#lib/push.ts';
+	import { source } from '#lib/source.svelte.ts';
 
 	const PAGES = [
 		{ path: '/', name: 'Oggi', icon: 'today' },
@@ -36,6 +37,12 @@
 		</a>
 	{/each}
 </nav>
+{#if source.isExample}
+	<p class="notice" role="status">
+		Dati di esempio.
+		{#if page.url.pathname !== '/status'}<a href="/status">Torna ai tuoi dati</a>{/if}
+	</p>
+{/if}
 {#if notificationsLost}
 	<p class="notice" role="status">
 		Le notifiche non funzionano più su questo dispositivo.
@@ -64,6 +71,10 @@
 
 	.notice {
 		padding-top: calc(1rem + env(safe-area-inset-top));
+	}
+
+	.notice + .notice {
+		padding-top: 0;
 	}
 
 	.notice + main {

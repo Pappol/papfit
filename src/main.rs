@@ -3,7 +3,7 @@ use std::{net::SocketAddr, path::PathBuf, time::Duration};
 use anyhow::{Context, Result, ensure};
 use clap::{Args, Parser, Subcommand};
 use papfit::{
-    AppState,
+    AppState, Example,
     backup::{self, Kind},
     db, push, reminders,
 };
@@ -111,6 +111,7 @@ async fn serve(config: Config) -> Result<()> {
     let app = papfit::app(AppState {
         pool: pool.clone(),
         backup_dir,
+        example: Example::default(),
     });
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown())
