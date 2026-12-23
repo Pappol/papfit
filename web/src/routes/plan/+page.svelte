@@ -1,20 +1,17 @@
 <script lang="ts">
-	import {
-		errorMessage,
-		getDietPlan,
-		startStandardPlan,
-		type DietPlan,
-		type PlannedMeal
-	} from '#lib/api.ts';
+	import { getDietPlan, startStandardPlan, type DietPlan, type PlannedMeal } from '#lib/api.ts';
 	import BodyForm from '#lib/BodyForm.svelte';
 	import { formatDate, formatKcal, MEAL_NAMES, today } from '#lib/format.ts';
+	import Icon from '#lib/Icon.svelte';
+	import MealItems from '#lib/MealItems.svelte';
+	import Problem from '#lib/Problem.svelte';
+	import { Task } from '#lib/task.svelte.ts';
 
 	const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 	let diet = $state.raw<DietPlan>();
 	let editingBody = $state(false);
-	let busy = $state(false);
-	let error = $state('');
+	const task = new Task();
 
 	const todayIndex = (new Date().getDay() + 6) % 7;
 	/** Smaller differences are not worth new portions after every weigh-in. */
@@ -25,25 +22,13 @@
 			Math.abs(diet.plan.target_kcal - diet.needs.target_kcal) >= ADJUST_FROM_KCAL
 	);
 
-	async function run(action: () => Promise<void>) {
-		busy = true;
-		try {
-			await action();
-			error = '';
-		} catch (problem) {
-			error = errorMessage(problem);
-		} finally {
-			busy = false;
-		}
-	}
-
 	const load = () =>
-		run(async () => {
+		task.run(async () => {
 			diet = await getDietPlan();
 		});
 
 	const start = () =>
-		run(async () => {
+		task.run(async () => {
 			await startStandardPlan(today());
 			diet = await getDietPlan();
 		});
@@ -56,122 +41,187 @@
 	const total = (meals: PlannedMeal[]) =>
 		meals.flatMap((meal) => meal.items).reduce((sum, item) => sum + item.kcal, 0);
 
+	/** Breakfasts and snacks repeat, so lunch and dinner tell the days apart. */
+	const mainDishes = (meals: PlannedMeal[]) =>
+		meals.filter(({ meal }) => meal === 'lunch' || meal === 'dinner').map(({ name }) => name);
+
 	load();
 </script>
 
 <svelte:head><title>Meal plan · Papfit</title></svelte:head>
 
-<h1>Meal plan</h1>
+<Problem {task} />
 
-{#if error}
-	<section role="alert">
-		<p class="danger">{error}</p>
-		<button class="primary" onclick={load}>Try again</button>
-	</section>
-{/if}
+<div class="columns">
+	<div>
+		<h1>Meal plan</h1>
 
-{#if diet}
-	<section>
-		<h2>Your daily calories</h2>
-		{#if diet.needs}
-			<p class="hero">{formatKcal(diet.needs.target_kcal)}</p>
-			<p class="muted">
-				You use about {formatKcal(diet.needs.maintenance_kcal)} a day. This is an estimate from your weight,
-				height, age, sex and activity, and not medical advice. Ask a doctor first if you are pregnant
-				or breastfeeding, or have a medical condition.
-			</p>
-		{:else if diet.body}
-			<p>
-				Your weight, height and target weight are needed too. <a href="/weight">Enter them</a>
-			</p>
-		{/if}
-		{#if !diet.body || editingBody}
-			<BodyForm body={diet.body} onsaved={bodySaved} />
-		{:else}
-			<button class="link" onclick={() => (editingBody = true)}>Change details</button>
-		{/if}
-	</section>
-
-	{#if diet.needs && (!diet.plan || outdated)}
-		<section>
-			{#if diet.plan}
-				<p>
-					Your plan is for {formatKcal(diet.plan.target_kcal)}. You can adjust the portions to your
-					new number. Days you already logged stay as they are.
+		{#if diet}
+			{#if diet.needs}
+				<p class="figure">
+					{Math.round(diet.needs.target_kcal).toLocaleString('en-GB')} <small>kcal a day</small>
 				</p>
+				<p class="prose">
+					You use about {formatKcal(diet.needs.maintenance_kcal)} a day, estimated from your weight, height,
+					age, sex and activity. This is not medical advice. Ask a doctor first if you are pregnant or
+					breastfeeding, or have a medical condition.
+				</p>
+			{:else if diet.body}
+				<p class="prose">
+					Your weight, height and target weight are needed too, to work out your daily calories.
+				</p>
+				<p><a href="/weight">Enter them</a></p>
 			{:else}
-				<p>Start with a standard week of simple Italian meals, with portions for your calories.</p>
+				<p class="prose">Enter a few details to work out your daily calories.</p>
 			{/if}
-			<button class="primary" disabled={busy} onclick={start}>
-				{diet.plan ? 'Adjust the plan' : 'Start the standard plan'}
-			</button>
-		</section>
-	{/if}
 
-	{#if diet.plan}
-		<p class="muted">
-			Since {formatDate(diet.plan.starts_on)}. Pasta and rice are weighed dry, meat and fish raw,
-			and tins drained.
-		</p>
-		{#each diet.plan.week as meals, i (i)}
-			<section>
+			{#if diet.needs && (!diet.plan || outdated)}
+				<div class="start">
+					{#if diet.plan}
+						<p>
+							Your plan is for {formatKcal(diet.plan.target_kcal)}. You can adjust the portions to
+							your new number. Days you already logged stay as they are.
+						</p>
+					{:else}
+						<p>A standard week of simple Italian meals, with portions for your calories.</p>
+					{/if}
+					<button class="primary" disabled={task.busy} onclick={start}>
+						{diet.plan ? 'Adjust the plan' : 'Start the standard plan'}
+					</button>
+				</div>
+			{/if}
+
+			{#if !diet.body || editingBody}
+				<BodyForm
+					body={diet.body}
+					onsaved={bodySaved}
+					oncancel={diet.body ? () => (editingBody = false) : undefined}
+				/>
+			{:else}
+				<button class="quiet" onclick={() => (editingBody = true)}>Change details</button>
+			{/if}
+		{:else if !task.error}
+			<p class="muted">Loading…</p>
+		{/if}
+	</div>
+
+	{#if diet?.plan}
+		<div class="week">
+			<h2>Your week</h2>
+			<p class="prose">
+				Since {formatDate(diet.plan.starts_on)}. Weigh pasta and rice dry, meat and fish raw, and
+				tins drained.
+			</p>
+			{#each diet.plan.week as meals, i (i)}
 				<details open={i === todayIndex}>
 					<summary>
-						{WEEKDAYS[i]} <span class="muted">{formatKcal(total(meals))}</span>
+						<span class="weekday">
+							{WEEKDAYS[i]}{#if i === todayIndex}<span class="today">Today</span>{/if}
+						</span>
+						<span class="muted">{formatKcal(total(meals))}</span>
+						<Icon name="down" size={16} />
+						<span class="dishes muted">
+							{#each mainDishes(meals) as dish, j (j)}<span>{dish}</span>{/each}
+						</span>
 					</summary>
-					<dl>
-						{#each meals as meal (meal.meal)}
-							<dt>{MEAL_NAMES[meal.meal]}: {meal.name}</dt>
-							{#each meal.items as item, j (j)}
-								<dd class="muted">{item.food}, {item.amount}</dd>
-							{/each}
-						{/each}
-					</dl>
+					{#each meals as meal (meal.meal)}
+						<div class="meal">
+							<h3>{meal.name}</h3>
+							<p class="muted">{MEAL_NAMES[meal.meal]}, {formatKcal(total([meal]))}</p>
+							<MealItems items={meal.items} />
+						</div>
+					{/each}
 				</details>
-			</section>
-		{/each}
+			{/each}
+		</div>
 	{/if}
-{:else if !error}
-	<p class="muted">Loading…</p>
-{/if}
+</div>
 
 <style>
-	.hero {
-		margin: 0;
-		font-size: 2.5rem;
-		font-weight: 700;
-		line-height: 1.1;
+	.figure + .prose {
+		margin-top: 1.25rem;
 	}
 
-	a {
-		color: var(--accent);
+	.start {
+		margin-block: 1.75rem 0.75rem;
 	}
 
-	button.link {
-		padding: 0;
+	h2 {
+		margin-bottom: 0.25rem;
+	}
+
+	details {
+		border-top: 1px solid var(--border);
 	}
 
 	summary {
-		min-height: 2.75rem;
-		font-weight: 600;
-		line-height: 2.75rem;
+		display: grid;
+		grid-template-columns: 1fr auto auto;
+		align-items: center;
+		column-gap: 0.75rem;
+		padding-block: 0.875rem;
+		cursor: pointer;
+		list-style: none;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	summary::-webkit-details-marker {
+		display: none;
 	}
 
 	summary .muted {
-		float: right;
-		font-weight: 400;
+		font-size: 0.875rem;
 	}
 
-	dl {
+	summary :global(svg) {
+		color: var(--text-muted);
+		transition: transform 150ms;
+	}
+
+	[open] summary :global(svg) {
+		transform: rotate(180deg);
+	}
+
+	.weekday {
+		font-size: 1.0625rem;
+		font-weight: 500;
+	}
+
+	.today {
+		margin-left: 0.625rem;
+		padding: 0.125rem 0.5rem;
+		border-radius: 0.375rem;
+		background: var(--text);
+		color: var(--background);
+		font-size: 0.75rem;
+	}
+
+	.dishes {
+		grid-column: 1 / -1;
+		margin-top: 0.125rem;
+	}
+
+	.dishes span {
+		display: block;
+	}
+
+	/* The open day names every dish below. */
+	[open] .dishes {
+		display: none;
+	}
+
+	.meal {
+		padding-bottom: 1.5rem;
+	}
+
+	h3 {
 		margin: 0;
+		font-size: 1rem;
+		font-weight: 500;
 	}
 
-	dt {
-		margin-top: 0.75rem;
-	}
-
-	dd {
-		margin: 0;
+	.meal p {
+		margin-bottom: 0.5rem;
 		font-size: 0.875rem;
 	}
 </style>

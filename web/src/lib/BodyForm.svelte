@@ -1,8 +1,12 @@
 <script lang="ts">
 	import { errorMessage, saveBody, type Body } from '#lib/api.ts';
-	import { parseNumber } from '#lib/format.ts';
+	import { parseWholeNumber } from '#lib/format.ts';
 
-	let { body, onsaved }: { body: Body | null; onsaved: () => Promise<void> } = $props();
+	let {
+		body,
+		onsaved,
+		oncancel
+	}: { body: Body | null; onsaved: () => Promise<void>; oncancel?: () => void } = $props();
 
 	// The form starts from the saved details, and then belongs to the user.
 	// svelte-ignore state_referenced_locally
@@ -17,8 +21,8 @@
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		error = '';
-		const birth_year = parseNumber(birthYear);
-		if (!sex || birth_year === null || !Number.isInteger(birth_year) || birth_year > 9999) {
+		const birth_year = parseWholeNumber(birthYear);
+		if (!sex || birth_year === null || birth_year > 9999) {
 			error = 'Enter the year you were born, such as 1980.';
 			return;
 		}
@@ -55,7 +59,10 @@
 			<option value="moderate">On my feet, or exercise most days</option>
 		</select>
 	</label>
-	<button class="primary wide" disabled={saving}>Save details</button>
+	<div class="buttons wide">
+		<button class="primary" disabled={saving}>Save details</button>
+		{#if oncancel}<button type="button" class="quiet" onclick={oncancel}>Cancel</button>{/if}
+	</div>
 </form>
 {#if error}<p class="danger" role="alert">{error}</p>{/if}
 
@@ -63,11 +70,16 @@
 	form {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 0.75rem;
+		gap: 1rem 0.75rem;
 	}
 
 	.wide {
 		grid-column: 1 / -1;
+	}
+
+	.buttons {
+		display: flex;
+		gap: 1.5rem;
 	}
 
 	p {

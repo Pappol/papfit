@@ -2,7 +2,11 @@
 	import { errorMessage, saveGoal, type Goal } from '#lib/api.ts';
 	import { parseNumber } from '#lib/format.ts';
 
-	let { goal, onsaved }: { goal: Goal | null; onsaved: () => Promise<void> } = $props();
+	let {
+		goal,
+		onsaved,
+		oncancel
+	}: { goal: Goal | null; onsaved: () => Promise<void>; oncancel?: () => void } = $props();
 
 	// The form starts from the saved goal, and then belongs to the user.
 	// svelte-ignore state_referenced_locally
@@ -42,7 +46,10 @@
 		Height (cm)
 		<input type="text" inputmode="decimal" autocomplete="off" required bind:value={height} />
 	</label>
-	<button class="primary" disabled={saving}>Save goal</button>
+	<div class="buttons">
+		<button class="primary" disabled={saving}>Save goal</button>
+		{#if oncancel}<button type="button" class="quiet" onclick={oncancel}>Cancel</button>{/if}
+	</div>
 </form>
 {#if error}<p class="danger" role="alert">{error}</p>{/if}
 
@@ -50,11 +57,14 @@
 	form {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 0.75rem;
+		gap: 1rem 0.75rem;
+		max-width: 28rem;
 	}
 
-	button {
+	.buttons {
+		display: flex;
 		grid-column: 1 / -1;
+		gap: 1.5rem;
 	}
 
 	p {

@@ -1,67 +1,85 @@
 <script lang="ts">
 	import {
+		addExtra,
 		deleteExtra,
-		errorMessage,
 		getDay,
 		logMeal,
 		type Day,
-		type DayMeal,
 		type Extra,
+		type MealKind,
 		type MealStatus
 	} from '#lib/api.ts';
+	import DayBar from '#lib/DayBar.svelte';
 	import ExtraForm from '#lib/ExtraForm.svelte';
-	import { addDays, formatDay, formatKcal, MEAL_NAMES, today } from '#lib/format.ts';
+	import { addDays, formatDay, formatKcal, today } from '#lib/format.ts';
+	import Icon from '#lib/Icon.svelte';
+	import MealList from '#lib/MealList.svelte';
+	import Problem from '#lib/Problem.svelte';
+	import { Task } from '#lib/task.svelte.ts';
 
 	let day = $state(today());
 	/** The day of the last visit, to notice when a new one has started. */
 	let lastToday = today();
-	let data = $state.raw<Day>();
-	let busy = $state(false);
-	let error = $state('');
+	/** Stays on screen, dimmed, while another day loads. */
+	let loaded = $state.raw<{ day: string; data: Day }>();
+	/** The last deleted extra, to be able to put it back. */
+	let deleted = $state.raw<Extra>();
+	const task = new Task();
 
+	/** Portions are rounded, so eating exactly the plan can end slightly above the target. */
+	const ROUNDING_KCAL = 50;
+
+	const current = $derived(loaded?.day === day);
+	const data = $derived(current || !task.error ? loaded?.data : undefined);
 	const left = $derived(data?.target_kcal == null ? null : data.target_kcal - data.eaten_kcal);
 	const title = $derived(
-		day === today() ? 'Today' : formatDay(day, { weekday: 'long', day: 'numeric', month: 'long' })
+		day === today()
+			? 'Today'
+			: day === addDays(today(), -1)
+				? 'Yesterday'
+				: formatDay(day, { weekday: 'long' })
 	);
-
-	async function run(action: () => Promise<void>) {
-		busy = true;
-		try {
-			await action();
-			error = '';
-		} catch (problem) {
-			error = errorMessage(problem);
-		} finally {
-			busy = false;
-		}
-	}
+	const date = $derived(formatDay(day, { day: 'numeric', month: 'long' }));
 
 	async function refresh() {
 		const requested = day;
 		const result = await getDay(requested);
 		// A slow answer must not replace the day that was opened after it.
-		if (requested === day) data = result;
+		if (requested === day) loaded = { day: requested, data: result };
 	}
 
-	const load = () => run(refresh);
+	const load = () => task.run(refresh);
 
 	function show(newDay: string) {
 		day = newDay;
-		data = undefined;
+		deleted = undefined;
+		task.clear();
 		load();
 	}
 
-	/** Pressing the active button again clears it. */
-	const toggle = (meal: DayMeal, status: MealStatus) =>
-		run(async () => {
-			await logMeal(day, meal.meal, meal.status === status ? null : status);
+	/** Saves a change to the day on screen. A second tap has to wait for the first. */
+	function save(change: (day: string) => Promise<void>) {
+		if (task.busy) return;
+		const changed = day;
+		task.run(async () => {
+			await change(changed);
 			await refresh();
 		});
+	}
+
+	const log = (meal: MealKind, status: MealStatus | null) =>
+		save((day) => logMeal(day, meal, status));
 
 	const remove = (extra: Extra) =>
-		run(async () => {
+		save(async () => {
 			await deleteExtra(extra.id);
-			await refresh();
+			deleted = extra;
+		});
+
+	const putBack = (extra: Extra) =>
+		save(async (day) => {
+			await addExtra(day, extra.name ?? '', extra.kcal);
+			deleted = undefined;
 		});
 
 	// iOS keeps a Home Screen app in memory, so refresh when it comes back into view.
@@ -71,7 +89,7 @@
 			lastToday = today();
 			show(lastToday);
 		} else {
-			load();
+			task.refresh(refresh);
 		}
 	}
 
@@ -80,174 +98,174 @@
 
 <svelte:document onvisibilitychange={refreshWhenVisible} />
 
-<svelte:head><title>{title} · Papfit</title></svelte:head>
+<svelte:head><title>{title}, {date} · Papfit</title></svelte:head>
 
-<div class="day">
-	<button class="link" aria-label="Previous day" onclick={() => show(addDays(day, -1))}>‹</button>
-	<h1>{title}</h1>
-	<button
-		class="link"
-		aria-label="Next day"
-		disabled={day >= today()}
-		onclick={() => show(addDays(day, 1))}
-	>
-		›
-	</button>
+<Problem {task} />
+
+<div class="columns">
+	<div>
+		<header>
+			<div>
+				<h1>{title}</h1>
+				<p class="muted">{date}</p>
+			</div>
+			<button aria-label="Previous day" onclick={() => show(addDays(day, -1))}>
+				<Icon name="left" />
+			</button>
+			<button aria-label="Next day" disabled={day >= today()} onclick={() => show(addDays(day, 1))}>
+				<Icon name="right" />
+			</button>
+		</header>
+
+		{#if data}
+			<div class={{ stale: !current }}>
+				{#if data.target_kcal === null || left === null}
+					{#if data.eaten_kcal > 0}
+						<p class="figure">
+							{data.eaten_kcal.toLocaleString('en-GB')} <small>kcal eaten</small>
+						</p>
+					{/if}
+					<p class="prose">There is no meal plan for this day.</p>
+					<a href="/plan">Go to the meal plan</a>
+				{:else}
+					<p class="figure">
+						{#if left < 0 && left >= -ROUNDING_KCAL}
+							{data.eaten_kcal.toLocaleString('en-GB')} <small>kcal, on plan</small>
+						{:else}
+							{Math.abs(left).toLocaleString('en-GB')}
+							<small>kcal {left >= 0 ? 'left' : 'over'}</small>
+						{/if}
+					</p>
+					<DayBar {data} target={data.target_kcal} />
+				{/if}
+			</div>
+		{:else if !task.error}
+			<p class="muted">Loading…</p>
+		{/if}
+	</div>
+
+	{#if data}
+		<div class={['details', { stale: !current }]} inert={!current}>
+			{#if data.meals.length}
+				<section>
+					<h2>Meals</h2>
+					{#key loaded?.day}
+						<MealList
+							meals={data.meals}
+							openNext={loaded?.day === today()}
+							busy={task.busy}
+							onlog={log}
+						/>
+					{/key}
+				</section>
+			{/if}
+
+			<section>
+				<h2>Extras</h2>
+				{#if data.extras.length}
+					<ul>
+						{#each data.extras as extra (extra.id)}
+							<li>
+								<span>{extra.name ?? 'Extra'}</span>
+								<span class="muted">{formatKcal(extra.kcal)}</span>
+								<button
+									class="quiet"
+									aria-label="Delete {extra.name ?? 'extra'}, {formatKcal(extra.kcal)}"
+									aria-disabled={task.busy}
+									onclick={() => remove(extra)}
+								>
+									Delete
+								</button>
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<p class="prose">Anything you eat or drink outside the plan. A rough number is fine.</p>
+				{/if}
+				<div role="status">
+					{#if deleted}
+						{const extra = $derived(deleted)}
+						<p class="deleted muted">
+							Deleted {extra.name ?? 'extra'}, {formatKcal(extra.kcal)}.
+							<button class="quiet" aria-disabled={task.busy} onclick={() => putBack(extra)}>
+								Undo
+							</button>
+						</p>
+					{/if}
+				</div>
+				<ExtraForm {day} onsaved={load} />
+			</section>
+		</div>
+	{/if}
 </div>
 
-{#if error}
-	<section role="alert">
-		<p class="danger">{error}</p>
-		<button class="primary" onclick={load}>Try again</button>
-	</section>
-{/if}
-
-{#if data}
-	{#if data.target_kcal === null || left === null}
-		<section>
-			<p>There is no meal plan for this day.</p>
-			<a href="/plan">Go to the meal plan</a>
-		</section>
-	{:else}
-		<section>
-			<p class="hero">{formatKcal(Math.abs(left))}</p>
-			<p class="muted">{left >= 0 ? 'left' : 'over the plan'}</p>
-			<progress max={data.target_kcal} value={data.eaten_kcal} aria-label="Calories eaten"
-			></progress>
-			<p class="muted">{formatKcal(data.eaten_kcal)} eaten of {formatKcal(data.target_kcal)}</p>
-		</section>
-	{/if}
-
-	{#each data.meals as meal (meal.meal)}
-		<section class={{ skipped: meal.status === 'skipped' }}>
-			<div class="row">
-				<h2>{MEAL_NAMES[meal.meal]}</h2>
-				<span class="muted">{formatKcal(meal.kcal)}</span>
-			</div>
-			<p class="name">{meal.name}</p>
-			<ul class="muted">
-				{#each meal.items as item, i (i)}
-					<li>{item.food}, {item.amount}</li>
-				{/each}
-			</ul>
-			<div class="choice">
-				<button
-					aria-pressed={meal.status === 'eaten'}
-					disabled={busy}
-					onclick={() => toggle(meal, 'eaten')}
-				>
-					{meal.status === 'eaten' ? '✓ Eaten' : 'Eaten'}
-				</button>
-				<button
-					aria-pressed={meal.status === 'skipped'}
-					disabled={busy}
-					onclick={() => toggle(meal, 'skipped')}
-				>
-					Skipped
-				</button>
-			</div>
-		</section>
-	{/each}
-
-	<section>
-		<h2>Extras</h2>
-		{#each data.extras as extra (extra.id)}
-			<div class="row">
-				<span>{extra.name ?? 'Extra'}, {formatKcal(extra.kcal)}</span>
-				<button
-					class="link"
-					aria-label="Delete {extra.name ?? 'extra'}, {formatKcal(extra.kcal)}"
-					disabled={busy}
-					onclick={() => remove(extra)}
-				>
-					Delete
-				</button>
-			</div>
-		{/each}
-		<p class="muted hint">
-			Add anything you ate or drank outside the plan. A rough number is fine.
-		</p>
-		<ExtraForm {day} onsaved={load} />
-	</section>
-{:else if !error}
-	<p class="muted">Loading…</p>
-{/if}
-
 <style>
-	.day,
-	.row {
+	/* A quick answer never shows this. */
+	.stale {
+		opacity: 0.4;
+		transition: opacity 150ms 200ms;
+	}
+
+	header {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
+		align-items: start;
+		margin-bottom: 1.75rem;
 	}
 
-	.day button {
-		min-width: 2.75rem;
-		font-size: 1.75rem;
+	header div {
+		flex: 1;
 	}
 
-	.hero {
+	h1 {
 		margin: 0;
-		font-size: 2.5rem;
-		font-weight: 700;
-		line-height: 1.1;
 	}
 
-	section .muted {
-		margin-block: 0;
+	header p {
+		margin: 0.125rem 0 0;
 	}
 
-	.muted.hint {
-		margin-bottom: 0.75rem;
+	header button {
+		display: grid;
+		place-items: center;
+		width: 2.75rem;
+		padding: 0;
 	}
 
-	progress {
-		width: 100%;
-		height: 0.5rem;
-		margin-block: 0.75rem;
-		accent-color: var(--accent);
+	header button:last-child {
+		margin-right: -0.625rem;
 	}
 
-	h2,
-	.name {
-		margin: 0;
+	.figure + .prose {
+		margin-top: 1rem;
+	}
+
+	h2 {
+		margin-bottom: 0.25rem;
 	}
 
 	ul {
-		padding-left: 1.25rem;
-		font-size: 0.875rem;
+		margin: 0 0 1rem;
+		padding: 0;
+		list-style: none;
 	}
 
-	.skipped .name,
-	.skipped ul {
-		text-decoration: line-through;
+	li {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
 	}
 
-	.choice {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 0.75rem;
-		margin-top: 0.75rem;
+	li > :first-child {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 
-	.choice button {
-		min-height: 2.75rem;
-		border: 1px solid var(--border);
-		border-radius: 0.5rem;
-		background: none;
-		color: var(--text);
-		font: inherit;
+	li > :not(:first-child) {
+		flex: none;
 	}
 
-	.choice button[aria-pressed='true'] {
-		border-color: var(--accent);
-		background: var(--accent);
-		color: var(--surface);
-		font-weight: 600;
-	}
-
-	a {
-		color: var(--accent);
+	.deleted button {
+		margin-left: 0.5rem;
 	}
 </style>

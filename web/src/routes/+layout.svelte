@@ -1,13 +1,19 @@
 <script lang="ts">
+	import '@fontsource/poppins/latin-400.css';
+	import '@fontsource/poppins/latin-500.css';
+	import '@fontsource/poppins/latin-600.css';
+	import '@fontsource-variable/lora/wght.css';
 	import '../app.css';
 	import { page } from '$app/state';
+	import Icon from '#lib/Icon.svelte';
 	import { refreshDevice } from '#lib/push.ts';
 
 	const PAGES = [
-		{ path: '/', name: 'Today' },
-		{ path: '/plan', name: 'Meal plan' },
-		{ path: '/weight', name: 'Weight' }
-	];
+		{ path: '/', name: 'Today', icon: 'today' },
+		{ path: '/plan', name: 'Meal plan', icon: 'plan' },
+		{ path: '/weight', name: 'Weight', icon: 'weight' },
+		{ path: '/notifications', name: 'Reminders', icon: 'bell' }
+	] as const;
 
 	let { children } = $props();
 
@@ -20,14 +26,15 @@
 	);
 </script>
 
-<header>
+<nav>
 	<strong>Papfit</strong>
-	<nav>
-		{#each PAGES as { path, name } (path)}
-			<a href={path} aria-current={page.url.pathname === path ? 'page' : undefined}>{name}</a>
-		{/each}
-	</nav>
-</header>
+	{#each PAGES as { path, name, icon } (path)}
+		<a href={path} aria-current={page.url.pathname === path ? 'page' : undefined}>
+			<Icon name={icon} />
+			{name}
+		</a>
+	{/each}
+</nav>
 {#if notificationsLost}
 	<p class="notice" role="status">
 		Notifications stopped working on this device.
@@ -36,61 +43,113 @@
 {/if}
 <main>{@render children()}</main>
 <footer>
-	<a href="/notifications">Notifications</a>
-	<a href="/status">Server status</a>
+	{#if page.url.pathname !== '/status'}<a href="/status">Server status</a>{/if}
 </footer>
 
 <style>
-	header,
+	nav,
 	main,
 	footer,
 	.notice {
-		max-width: 40rem;
+		box-sizing: border-box;
+		max-width: 66rem;
 		margin-inline: auto;
-		padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+		padding-inline: max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-right));
 	}
 
-	header {
+	main {
+		padding-top: calc(1.5rem + env(safe-area-inset-top));
+	}
+
+	.notice {
 		padding-top: calc(1rem + env(safe-area-inset-top));
 	}
 
-	header strong {
-		color: var(--accent);
-		font-size: 1.25rem;
+	.notice + main {
+		padding-top: 1rem;
 	}
 
+	/* On a phone the tabs sit at the bottom, within reach of the thumb. */
 	nav {
-		display: flex;
-		gap: 1.5rem;
-		border-bottom: 1px solid var(--border);
+		position: fixed;
+		z-index: 1;
+		inset: auto 0 0;
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		max-width: none;
+		padding-bottom: env(safe-area-inset-bottom);
+		border-top: 1px solid var(--border);
+		background: var(--background);
+	}
+
+	nav strong {
+		display: none;
 	}
 
 	nav a {
-		min-height: 2.75rem;
-		border-bottom: 2px solid transparent;
+		display: grid;
+		justify-items: center;
+		align-content: center;
+		gap: 0.125rem;
+		min-height: 3.75rem;
 		color: var(--text-muted);
-		line-height: 2.75rem;
+		font-size: 0.75rem;
 		text-decoration: none;
 	}
 
 	nav a[aria-current] {
-		border-color: var(--accent);
 		color: var(--text);
-		font-weight: 600;
+		font-weight: 500;
 	}
 
 	footer {
-		padding-bottom: calc(2rem + env(safe-area-inset-bottom));
-		text-align: center;
+		padding-block: 1.5rem calc(5.5rem + env(safe-area-inset-bottom));
 	}
 
 	footer a {
-		margin-inline: 0.75rem;
+		display: inline-block;
+		min-height: 2.75rem;
 		color: var(--text-muted);
 		font-size: 0.875rem;
+		line-height: 2.75rem;
 	}
 
-	.notice a {
-		color: var(--accent);
+	@media (min-width: 56rem) {
+		nav {
+			position: static;
+			display: flex;
+			align-items: center;
+			gap: 2rem;
+			max-width: 66rem;
+			padding-block: 1.25rem;
+			border: 0;
+		}
+
+		nav strong {
+			display: block;
+			margin-right: auto;
+			font-size: 1.125rem;
+			font-weight: 600;
+			letter-spacing: -0.02em;
+		}
+
+		nav a {
+			display: block;
+			min-height: 2.75rem;
+			font-size: 0.9375rem;
+			line-height: 2.75rem;
+		}
+
+		nav a :global(svg) {
+			display: none;
+		}
+
+		main {
+			padding-top: 2.5rem;
+		}
+
+		footer {
+			padding-bottom: 2rem;
+		}
 	}
 </style>

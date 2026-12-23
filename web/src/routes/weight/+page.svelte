@@ -1,36 +1,33 @@
 <script lang="ts">
-	import { deleteWeighIn, errorMessage, getWeight, type Weight } from '#lib/api.ts';
-	import { formatChange, formatDate, formatKg } from '#lib/format.ts';
+	import { deleteWeighIn, getWeight, type Weight } from '#lib/api.ts';
+	import { formatDate, formatKg } from '#lib/format.ts';
 	import GoalForm from '#lib/GoalForm.svelte';
+	import Icon from '#lib/Icon.svelte';
+	import Problem from '#lib/Problem.svelte';
+	import { Task } from '#lib/task.svelte.ts';
 	import WeighInForm from '#lib/WeighInForm.svelte';
 	import WeightChart from '#lib/WeightChart.svelte';
+	import WeightMilestones from '#lib/WeightMilestones.svelte';
 
 	let weight = $state.raw<Weight>();
-	let error = $state('');
+	const task = new Task();
 	let editingGoal = $state(false);
 
 	const latest = $derived(weight?.weigh_ins.at(-1));
 	const first = $derived(weight?.weigh_ins[0]);
 	const history = $derived(weight?.weigh_ins.toReversed() ?? []);
-	const nextMilestone = $derived(weight?.milestones.find((m) => !m.reached_on));
-	const reached = $derived(weight?.milestones.filter((m) => m.reached_on).toReversed() ?? []);
+	const change = $derived(latest && first ? latest.trend_kg - first.trend_kg : 0);
 
-	async function run(action: () => Promise<void>) {
-		try {
-			await action();
-			error = '';
-		} catch (problem) {
-			error = errorMessage(problem);
-		}
+	const showMilestones = $derived(latest && weight?.milestones.length && !editingGoal);
+
+	async function refresh() {
+		weight = await getWeight();
 	}
 
-	const load = () =>
-		run(async () => {
-			weight = await getWeight();
-		});
+	const load = () => task.run(refresh);
 
 	const remove = (day: string) =>
-		run(async () => {
+		task.run(async () => {
 			if (!confirm(`Delete the weight for ${formatDate(day)}?`)) return;
 			await deleteWeighIn(day);
 			weight = await getWeight();
@@ -43,7 +40,7 @@
 
 	// iOS keeps a Home Screen app in memory, so refresh when it comes back into view.
 	function refreshWhenVisible() {
-		if (document.visibilityState === 'visible') load();
+		if (document.visibilityState === 'visible') task.refresh(refresh);
 	}
 
 	load();
@@ -53,94 +50,79 @@
 
 <svelte:head><title>Weight · Papfit</title></svelte:head>
 
+<Problem {task} />
+
 <h1>Weight</h1>
 
-{#if error}
-	<section role="alert">
-		<p class="danger">{error}</p>
-		<button class="primary" onclick={load}>Try again</button>
-	</section>
-{/if}
-
 {#if weight}
-	{#if latest && first}
-		<section>
-			<p class="hero">{formatKg(latest.trend_kg)} <small>kg</small></p>
-			<p class="muted">Your trend, which smooths out daily changes in body water.</p>
-			<dl>
-				<div>
-					<dt>Since {formatDate(first.day)}</dt>
-					<dd>{formatChange(latest.trend_kg - first.trend_kg)} kg</dd>
-				</div>
-				<div>
-					<dt>Per week</dt>
-					<dd>
-						{weight.weekly_change_kg === null
-							? 'After two weeks'
-							: `${formatChange(weight.weekly_change_kg)} kg`}
-					</dd>
-				</div>
-				{#if weight.goal_forecast}
-					<div>
-						<dt>Goal at this pace</dt>
-						<dd>{formatDate(weight.goal_forecast)}</dd>
-					</div>
-				{/if}
-			</dl>
-		</section>
-	{/if}
-
-	<section>
-		<h2>Add a weight</h2>
+	<section class="top">
+		<div>
+			{#if latest && first}
+				<p class="figure">{formatKg(latest.trend_kg)} <small>kg trend</small></p>
+				<p class="prose">
+					{#if weight.weekly_change_kg === null}
+						The trend smooths out daily changes in body water. Your weekly pace appears after two
+						weeks.
+					{:else}
+						{#if Math.abs(change) < 0.05}
+							No change since {formatDate(first.day)}.
+						{:else}
+							{change < 0 ? 'Down' : 'Up'} <strong>{formatKg(Math.abs(change))} kg</strong> since
+							{formatDate(first.day)}.
+						{/if}
+						{#if Math.abs(weight.weekly_change_kg) < 0.05}
+							Steady at the moment.
+						{:else}
+							Now {weight.weekly_change_kg < 0 ? 'losing' : 'gaining'}
+							<strong>{formatKg(Math.abs(weight.weekly_change_kg))} kg</strong> a week.
+						{/if}
+						{#if weight.goal_forecast}
+							At this pace you reach your goal on <strong>
+								{formatDate(weight.goal_forecast)}
+							</strong>.
+						{/if}
+					{/if}
+				</p>
+			{:else}
+				<p class="prose">Enter your first weight to start the trend.</p>
+			{/if}
+		</div>
 		<WeighInForm weighIns={weight.weigh_ins} onsaved={load} />
 	</section>
 
 	{#if weight.weigh_ins.length > 1}
-		<section>
-			<h2>Trend</h2>
+		<section aria-label="Trend chart">
 			<WeightChart weighIns={weight.weigh_ins} targetKg={weight.goal?.target_kg ?? null} />
 		</section>
 	{/if}
 
 	<section>
-		<h2>Goal</h2>
 		{#if weight.goal && !editingGoal}
 			<div class="row">
-				<span>{formatKg(weight.goal.target_kg)} kg</span>
-				<button onclick={() => (editingGoal = true)}>Change</button>
+				<h2>{showMilestones ? 'Milestones' : `Goal, ${formatKg(weight.goal.target_kg)} kg`}</h2>
+				<button class="quiet" onclick={() => (editingGoal = true)}>Change goal</button>
 			</div>
 		{:else}
-			<GoalForm goal={weight.goal} onsaved={goalSaved} />
+			<h2>Goal</h2>
+			{#if !weight.goal}
+				<p class="prose">Set a goal to see the whole way there and when you can reach it.</p>
+			{/if}
+			<GoalForm
+				goal={weight.goal}
+				onsaved={goalSaved}
+				oncancel={weight.goal ? () => (editingGoal = false) : undefined}
+			/>
+		{/if}
+		{#if latest && showMilestones}
+			{#if !weight.goal}<h2 class="later">Milestones</h2>{/if}
+			<WeightMilestones milestones={weight.milestones} trendKg={latest.trend_kg} />
 		{/if}
 	</section>
-
-	{#if weight.milestones.length > 0}
-		<section>
-			<h2>Milestones</h2>
-			{#if nextMilestone && latest}
-				<p>
-					Next: <strong>{formatKg(nextMilestone.lost_kg)} kg lost</strong>{nextMilestone.is_goal
-						? ', your goal'
-						: ''}. {formatKg(latest.trend_kg - nextMilestone.kg)} kg to go.
-				</p>
-			{/if}
-			<ul>
-				{#each reached as milestone (milestone.kg)}
-					<li>
-						<span>
-							✓ {formatKg(milestone.lost_kg)} kg lost{milestone.is_goal ? ', your goal' : ''}
-						</span>
-						<span class="muted">{formatDate(milestone.reached_on!)}</span>
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{/if}
 
 	{#if history.length > 0}
 		<section>
 			<details>
-				<summary>All weights</summary>
+				<summary>All weights <Icon name="down" size={20} /></summary>
 				<table>
 					<thead>
 						<tr><th>Date</th><th>Scale</th><th>Trend</th><th></th></tr>
@@ -153,6 +135,7 @@
 								<td>{formatKg(entry.trend_kg)}</td>
 								<td>
 									<button
+										class="quiet"
 										aria-label="Delete {formatDate(entry.day)}"
 										onclick={() => remove(entry.day)}
 									>
@@ -166,92 +149,101 @@
 			</details>
 		</section>
 	{/if}
-{:else if !error}
+{:else if !task.error}
 	<p class="muted">Loading…</p>
 {/if}
 
 <style>
-	.hero {
+	h1 + section {
+		padding-top: 0;
+		border-top: 0;
+	}
+
+	.top {
+		display: grid;
+		gap: 1.5rem;
+	}
+
+	.figure {
+		margin-bottom: 1rem;
+	}
+
+	.prose {
+		margin-bottom: 0;
+	}
+
+	h2 + .prose {
+		margin-bottom: 1rem;
+	}
+
+	.prose strong {
+		color: var(--text);
+		font-weight: 500;
+		white-space: nowrap;
+	}
+
+	.later {
+		margin-top: 2.5rem;
+	}
+
+	.row h2 {
 		margin: 0;
-		font-size: 3rem;
-		font-weight: 700;
-		line-height: 1.1;
-	}
-
-	.hero small {
-		font-size: 1.25rem;
-		font-weight: 400;
-	}
-
-	dl {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.75rem 2rem;
-		margin: 0;
-	}
-
-	dt {
-		color: var(--text-muted);
-		font-size: 0.875rem;
-	}
-
-	dd {
-		margin: 0;
-		font-weight: 600;
-	}
-
-	.row,
-	li {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-	}
-
-	ul {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-
-	li {
-		padding-block: 0.375rem;
-	}
-
-	.row button,
-	td button {
-		min-height: 2.75rem;
-		border: 0;
-		background: none;
-		color: var(--accent);
-		font: inherit;
 	}
 
 	summary {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
 		min-height: 2.75rem;
-		font-weight: 600;
-		line-height: 2.75rem;
+		font-weight: 500;
+		cursor: pointer;
+		list-style: none;
+	}
+
+	summary::-webkit-details-marker {
+		display: none;
+	}
+
+	details[open] summary :global(svg) {
+		rotate: 180deg;
 	}
 
 	table {
 		width: 100%;
+		max-width: 36rem;
 		border-collapse: collapse;
+		font-size: 0.9375rem;
 		font-variant-numeric: tabular-nums;
 	}
 
 	th,
 	td {
-		border-top: 1px solid var(--border);
+		padding: 0;
+		border-bottom: 1px solid var(--border);
 		text-align: right;
 	}
 
 	th {
 		padding-block: 0.5rem;
 		color: var(--text-muted);
+		font-size: 0.875rem;
 		font-weight: 400;
 	}
 
 	th:first-child,
 	td:first-child {
 		text-align: left;
+	}
+
+	td button {
+		color: var(--text-muted);
+	}
+
+	@media (min-width: 56rem) {
+		.top {
+			grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+			align-items: end;
+			gap: 5rem;
+		}
 	}
 </style>

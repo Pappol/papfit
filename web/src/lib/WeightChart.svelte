@@ -4,16 +4,16 @@
 
 	let { weighIns, targetKg }: { weighIns: WeighIn[]; targetKg: number | null } = $props();
 
-	const HEIGHT = 240;
-	const MARGIN = { top: 12, right: 12, bottom: 28, left: 36 };
+	const MARGIN = { top: 12, right: 8, bottom: 32, left: 32 };
 	const RANGES = [
-		{ label: '1 month', days: 30 },
+		{ label: 'Month', days: 30 },
 		{ label: '3 months', days: 91 },
-		{ label: '1 year', days: 365 },
+		{ label: 'Year', days: 365 },
 		{ label: 'All', days: Infinity }
 	];
 
 	let width = $state(0);
+	const height = $derived(width < 640 ? 260 : 360);
 	let rangeDays = $state(91);
 	let selectedIndex = $state<number | null>(null);
 
@@ -23,7 +23,7 @@
 		return all.filter((p) => last - p.x <= rangeDays);
 	});
 	const selected = $derived(selectedIndex === null ? undefined : points[selectedIndex]);
-	const marked = $derived(selected ?? points.at(-1));
+	const shown = $derived(selected ?? points.at(-1));
 
 	const xDomain = $derived.by(() => {
 		const first = points[0]?.x ?? 0;
@@ -33,9 +33,11 @@
 	});
 	const yTicks = $derived.by(() => {
 		const values = points.flatMap((p) => [p.kg, p.trend_kg]);
+		// The longest range shows the whole way to the goal. In the others it would flatten the trend.
+		if (rangeDays === Infinity && targetKg !== null) values.push(targetKg);
 		const low = Math.min(...values);
 		const high = Math.max(...values);
-		const step = [0.5, 1, 2, 5, 10, 20, 50].find((s) => (high - low) / s <= 4) ?? 100;
+		const step = [0.5, 1, 2, 5, 10, 20, 50].find((s) => (high - low) / s <= 3) ?? 100;
 		const from = Math.floor(low / step);
 		const to = Math.max(Math.ceil(high / step), from + 2);
 		return Array.from({ length: to - from + 1 }, (_, i) => (from + i) * step);
@@ -57,7 +59,7 @@
 	const y = (kg: number) => {
 		const bottom = yTicks[0] ?? 0;
 		const top = yTicks.at(-1) ?? 1;
-		const plotHeight = HEIGHT - MARGIN.top - MARGIN.bottom;
+		const plotHeight = height - MARGIN.top - MARGIN.bottom;
 		return MARGIN.top + ((top - kg) / (top - bottom)) * plotHeight;
 	};
 
@@ -106,13 +108,10 @@
 
 <!-- The readout has a fixed place, so that a finger on the chart never covers it. -->
 <p class="readout" aria-live="polite">
-	{#if selected}
-		<strong>{formatKg(selected.trend_kg)} kg</strong> trend,
-		<strong>{formatKg(selected.kg)} kg</strong> on the scale, {formatDate(selected.x)}
-	{:else}
-		<span class="key trend"></span> Trend
-		<span class="key scale"></span> Scale
-		{#if targetVisible}<span class="key goal"></span> Goal{/if}
+	{#if shown}
+		<span><i class="trend"></i>Trend <strong>{formatKg(shown.trend_kg)}</strong></span>
+		<span><i class="scale"></i>Scale <strong>{formatKg(shown.kg)}</strong></span>
+		<span class="day">{formatDate(shown.x)}</span>
 	{/if}
 </p>
 
@@ -121,7 +120,7 @@
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 		<svg
 			{width}
-			height={HEIGHT}
+			{height}
 			role="img"
 			aria-label="Weight over time. Use the left and right arrow keys to read each day."
 			tabindex="0"
@@ -133,12 +132,12 @@
 		>
 			{#each yTicks as tick (tick)}
 				<line class="grid" x1={MARGIN.left} x2={width - MARGIN.right} y1={y(tick)} y2={y(tick)} />
-				<text x={MARGIN.left - 8} y={y(tick)} dy="0.35em" text-anchor="end">{tick}</text>
+				<text x="0" y={y(tick)} dy="0.35em">{tick}</text>
 			{/each}
 			{#each xTicks as tick, i (tick)}
 				<text
 					x={x(tick)}
-					y={HEIGHT - 6}
+					y={height - 6}
 					text-anchor={i === 0 ? 'start' : i === xTicks.length - 1 ? 'end' : 'middle'}
 				>
 					{formatDay(tick, tickFormat)}
@@ -156,10 +155,13 @@
 			{/if}
 			{#if points.length <= 100}
 				{#each points as point (point.day)}
-					<circle class="scale" cx={x(point.x)} cy={y(point.kg)} r="2.5" />
+					<circle class="scale" cx={x(point.x)} cy={y(point.kg)} r="3" />
 				{/each}
 			{/if}
-			<polyline class="trend" points={line} />
+			<polyline points={line} />
+			{#if targetVisible && targetKg !== null}
+				<text class="goal" x={MARGIN.left} y={y(targetKg) - 8}>Goal {formatKg(targetKg)} kg</text>
+			{/if}
 
 			{#if selected}
 				<line
@@ -167,12 +169,12 @@
 					x1={x(selected.x)}
 					x2={x(selected.x)}
 					y1={MARGIN.top}
-					y2={HEIGHT - MARGIN.bottom}
+					y2={height - MARGIN.bottom}
 				/>
 				<circle class="scale selected" cx={x(selected.x)} cy={y(selected.kg)} r="4" />
 			{/if}
-			{#if marked}
-				<circle class="trend-dot" cx={x(marked.x)} cy={y(marked.trend_kg)} r="5" />
+			{#if shown}
+				<circle class="trend-dot" cx={x(shown.x)} cy={y(shown.trend_kg)} r="6" />
 			{/if}
 		</svg>
 	{/if}
@@ -182,59 +184,64 @@
 	.ranges {
 		display: flex;
 		gap: 0.25rem;
+		max-width: 26rem;
 	}
 
 	.ranges button {
 		flex: 1;
-		min-height: 2.75rem;
 		padding: 0;
-		border: 0;
-		border-radius: 0.5rem;
-		background: none;
 		color: var(--text-muted);
-		font: inherit;
 		font-size: 0.875rem;
+		font-weight: 400;
 	}
 
 	.ranges button[aria-pressed='true'] {
-		background: var(--background);
+		background: var(--subtle);
+		box-shadow: inset 0 0 0 1px var(--text);
 		color: var(--text);
-		font-weight: 600;
+		font-weight: 500;
 	}
 
 	.readout {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 0.75rem;
 		min-height: 1.5rem;
-		margin-block: 0.5rem;
+		margin-block: 1rem 0.5rem;
 		color: var(--text-muted);
 		font-size: 0.875rem;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
 	}
 
 	.readout strong {
 		color: var(--text);
+		font-weight: 500;
 	}
 
-	.key {
+	.readout .day {
+		margin-left: auto;
+	}
+
+	i {
 		display: inline-block;
-		width: 1rem;
-		margin-right: 0.25rem;
-		border-top: 2px solid var(--accent);
+		margin-right: 0.375rem;
 		vertical-align: middle;
 	}
 
-	.key:not(:first-child) {
-		margin-left: 1rem;
+	i.trend {
+		width: 0.875rem;
+		height: 3px;
+		border-radius: 2px;
+		background: var(--orange);
 	}
 
-	.key.scale {
+	i.scale {
 		width: 0.375rem;
 		height: 0.375rem;
-		border: 0;
 		border-radius: 50%;
-		background: var(--text-muted);
-	}
-
-	.key.goal {
-		border-top: 1.5px dashed var(--text-muted);
+		background: var(--control);
 	}
 
 	svg {
@@ -249,42 +256,47 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	/* Keeps the label readable where dots or the trend pass behind it. */
+	text.goal {
+		stroke: var(--background);
+		stroke-width: 4;
+		paint-order: stroke;
+	}
+
 	.grid {
 		stroke: var(--border);
 	}
 
 	.crosshair {
-		stroke: var(--text-muted);
+		stroke: var(--control);
 	}
 
 	line.goal {
 		stroke: var(--text-muted);
-		stroke-width: 1.5;
-		stroke-dasharray: 6 4;
+		stroke-dasharray: 4 5;
 	}
 
 	circle.scale {
-		fill: var(--text-muted);
-		opacity: 0.6;
+		fill: var(--control);
 	}
 
 	circle.scale.selected {
-		opacity: 1;
-		stroke: var(--surface);
+		fill: var(--text-muted);
+		stroke: var(--background);
 		stroke-width: 2;
 	}
 
 	polyline {
 		fill: none;
-		stroke: var(--accent);
-		stroke-width: 2;
+		stroke: var(--orange);
+		stroke-width: 3;
 		stroke-linecap: round;
 		stroke-linejoin: round;
 	}
 
 	.trend-dot {
-		fill: var(--accent);
-		stroke: var(--surface);
-		stroke-width: 2;
+		fill: var(--orange);
+		stroke: var(--background);
+		stroke-width: 2.5;
 	}
 </style>
