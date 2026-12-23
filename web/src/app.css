@@ -4,11 +4,12 @@
 	--surface: light-dark(#ffffff, #1f1e1c);
 	--subtle: light-dark(#e8e6dc, #2e2d2a);
 	--border: light-dark(#e8e6dc, #2e2d2a);
-	--control: light-dark(#8a8880, #6b6a63);
+	--control: #706f6c;
 	--text: light-dark(#141413, #faf9f5);
 	--text-muted: light-dark(#66655e, #b0aea5);
+	/* "Pappol" in ASCII is 50 61 70 70 6f 6c: this and the control colour. Lighter on dark for contrast. */
+	--secondary: light-dark(#506170, #9db0c0);
 	--orange: #d97757;
-	--blue: #6a9bcc;
 	--green: #788c5d;
 	--danger: light-dark(#a8321f, #f0957f);
 
@@ -21,6 +22,16 @@
 	font-family: var(--sans);
 	line-height: 1.5;
 	-webkit-font-smoothing: antialiased;
+}
+
+/* Chosen under "Impostazioni". The build turns light-dark() into rules that only follow a color-scheme set
+   here, not one set by a script. */
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
 }
 
 body {
@@ -53,7 +64,8 @@ section {
 	border-top: 1px solid var(--border);
 }
 
-section:first-child {
+section:first-child,
+h1 + section {
 	padding-top: 0;
 	border-top: 0;
 }
@@ -154,7 +166,7 @@ button {
 
 button.primary {
 	min-height: 3rem;
-	background: var(--text);
+	background: var(--secondary);
 	color: var(--background);
 }
 

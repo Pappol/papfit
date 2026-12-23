@@ -96,7 +96,7 @@
 	}
 
 	.other {
-		background: var(--blue);
+		background: var(--secondary);
 	}
 
 	.planned {

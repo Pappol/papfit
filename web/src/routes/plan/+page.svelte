@@ -220,7 +220,7 @@
 		margin-left: 0.625rem;
 		padding: 0.125rem 0.5rem;
 		border-radius: 0.375rem;
-		background: var(--text);
+		background: var(--secondary);
 		color: var(--background);
 		font-size: 0.75rem;
 	}

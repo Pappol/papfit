@@ -2,6 +2,7 @@
 	import { getHealth, type Health } from '#lib/api.ts';
 	import { formatTime } from '#lib/format.ts';
 	import Icon from '#lib/Icon.svelte';
+	import ThemePicker from '#lib/ThemePicker.svelte';
 
 	let health = $state<Health>();
 	let failed = $state(false);
@@ -25,42 +26,51 @@
 
 <svelte:document onvisibilitychange={refreshWhenVisible} />
 
-<svelte:head><title>Stato del server · Papfit</title></svelte:head>
+<svelte:head><title>Impostazioni · Papfit</title></svelte:head>
 
-<h1>Stato del server</h1>
+<h1>Impostazioni</h1>
 
-{#if failed}
-	<div role="alert">
-		<p class="danger">Il server non risponde.</p>
-		<p class="prose">
-			Controlla che Tailscale sia connesso su questo dispositivo e che il Raspberry Pi sia acceso.
-		</p>
-		<button class="quiet" onclick={load}>Riprova</button>
-	</div>
-{:else if health}
-	<dl>
-		<div class="row">
-			<dt>Database</dt>
-			<dd class={{ danger: !health.healthy }}>
-				{#if health.healthy}<Icon name="check" size={18} />{/if}
-				{health.healthy ? 'Funzionante' : 'Non leggibile'}
-			</dd>
+<section>
+	<h2>Aspetto</h2>
+	<ThemePicker />
+</section>
+
+<section>
+	<h2>Stato del server</h2>
+
+	{#if failed}
+		<div role="alert">
+			<p class="danger">Il server non risponde.</p>
+			<p class="prose">
+				Controlla che Tailscale sia connesso su questo dispositivo e che il Raspberry Pi sia acceso.
+			</p>
+			<button class="quiet" onclick={load}>Riprova</button>
 		</div>
-		<div class="row">
-			<dt>Ultimo backup</dt>
-			<dd class={{ danger: health.backup_overdue }}>
-				{health.last_backup_at ? formatTime(health.last_backup_at) : 'Ancora nessuno'}
-				{#if health.backup_overdue && health.last_backup_at}(in ritardo){/if}
-			</dd>
-		</div>
-		<div class="row">
-			<dt>Versione</dt>
-			<dd>{health.version}</dd>
-		</div>
-	</dl>
-{:else}
-	<p class="muted">Connessione…</p>
-{/if}
+	{:else if health}
+		<dl>
+			<div class="row">
+				<dt>Database</dt>
+				<dd class={{ danger: !health.healthy }}>
+					{#if health.healthy}<Icon name="check" size={18} />{/if}
+					{health.healthy ? 'Funzionante' : 'Non leggibile'}
+				</dd>
+			</div>
+			<div class="row">
+				<dt>Ultimo backup</dt>
+				<dd class={{ danger: health.backup_overdue }}>
+					{health.last_backup_at ? formatTime(health.last_backup_at) : 'Ancora nessuno'}
+					{#if health.backup_overdue && health.last_backup_at}(in ritardo){/if}
+				</dd>
+			</div>
+			<div class="row">
+				<dt>Versione</dt>
+				<dd>{health.version}</dd>
+			</div>
+		</dl>
+	{:else}
+		<p class="muted">Connessione…</p>
+	{/if}
+</section>
 
 <style>
 	dl {
