@@ -3,14 +3,17 @@
 		addExtra,
 		deleteExtra,
 		getDay,
+		getQuickExtras,
 		getSleep,
 		getTrainingDay,
 		logMeal,
+		swapMeal,
 		type Day,
 		type Extra,
 		type MealKind,
 		type MealStatus,
 		type Night,
+		type QuickExtra,
 		type TrainingDay
 	} from '#lib/api.ts';
 	import DayBar from '#lib/DayBar.svelte';
@@ -19,6 +22,7 @@
 	import MealList from '#lib/MealList.svelte';
 	import PeriodHeader from '#lib/PeriodHeader.svelte';
 	import Problem from '#lib/Problem.svelte';
+	import QuickExtras from '#lib/QuickExtras.svelte';
 	import SleepSection from '#lib/SleepSection.svelte';
 	import { source } from '#lib/source.svelte.ts';
 	import { Task } from '#lib/task.svelte.ts';
@@ -31,6 +35,8 @@
 	let loaded = $state.raw<{ day: string; data: Day; training: TrainingDay; night?: Night }>();
 	/** The last deleted extra, to be able to put it back. */
 	let deleted = $state.raw<Extra>();
+	/** Loaded once a visit, because buttons that move after a tap make the next tap miss. */
+	let quickExtras = $state.raw<QuickExtra[]>([]);
 	const task = new Task();
 
 	/** Portions are rounded, so eating exactly the plan can end slightly above the target. */
@@ -87,6 +93,10 @@
 	const log = (meal: MealKind, status: MealStatus | null) =>
 		save((day) => logMeal(day, meal, status));
 
+	const swap = (meal: MealKind, name: string | null) => save((day) => swapMeal(day, meal, name));
+
+	const add = ({ name, kcal }: QuickExtra) => save((day) => addExtra(day, name, kcal));
+
 	const remove = (extra: Extra) =>
 		save(async () => {
 			await deleteExtra(extra.id);
@@ -111,6 +121,11 @@
 	}
 
 	load();
+	// Without them, the form below still works.
+	getQuickExtras().then(
+		(extras) => (quickExtras = extras),
+		() => {}
+	);
 </script>
 
 <svelte:document onvisibilitychange={refreshWhenVisible} />
@@ -174,10 +189,12 @@
 					<h2>Pasti</h2>
 					{#key loaded?.day}
 						<MealList
+							day={loaded?.day ?? day}
 							meals={data.meals}
 							openNext={loaded?.day === today()}
 							busy={task.busy}
 							onlog={log}
+							onswap={swap}
 						/>
 					{/key}
 				</section>
@@ -218,6 +235,9 @@
 						</p>
 					{/if}
 				</div>
+				{#if quickExtras.length}
+					<QuickExtras extras={quickExtras} busy={task.busy} onadd={add} />
+				{/if}
 				<ExtraForm {day} onsaved={load} />
 			</section>
 

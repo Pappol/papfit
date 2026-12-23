@@ -37,6 +37,7 @@ Use `weeks=2` for a weekly review, 4 to 8 for a monthly one, and at most 12. Fie
 - Judge weight by `trend_kg`, never by single weigh-ins. With less than two weeks of weights, do not
   change calories.
 - A `status` of null means that nothing was logged. It does not mean that nothing was eaten.
+- `swapped_from` names the dish of the plan that the user replaced with this one, for that day only.
 - `sleep` is the night that ended on that day. `quality` is how good it felt, from 1 to 5, and null means
   that the night was not entered. Each report compares the week with the user's own minimum.
 - `training_plan.level` only matters for the standard plans.
@@ -55,8 +56,9 @@ Change little and only for a reason. Changing nothing is a good result when the 
 - **Calories:** at most 150 kcal per review. Lower them only when the trend stalls for three weeks and
   most days were logged. When few days were logged, make the plan easier to follow instead. Raise them
   when the loss is faster than 1% of the weight a week, or when hunger or tiredness is a problem.
-- **Meals:** keep the ones that work. Replace those that are often skipped. Use simple food from any
-  Italian supermarket, in season, and with a protein source in every main meal.
+- **Meals:** keep the ones that work. Replace those that are often skipped or swapped, for
+  example with the dish chosen instead. Use simple food from any Italian supermarket, in season, and with
+  a protein source in every main meal.
 - **Training:** walking, simple exercises at home, and cycling from April to September. Nothing that
   costs money unless the user already has it. Add at most 10 to 15% a week, and only when most sessions
   were done. Make it lighter after pain, illness or many skipped sessions.
@@ -73,7 +75,8 @@ only the changed ones. `starts_on` is today in the user's time zone.
 
 `POST /api/v1/ai/diet-plan`: every day has all five meals (`breakfast`, `morning_snack`, `lunch`,
 `afternoon_snack`, `dinner`), and adds up to the target within 5%. Weights are for dry pasta and rice, and
-for raw meat and fish.
+for raw meat and fish. Write amounts as a number and `g` or `ml`, and spell a food the same way every time,
+because the shopping list adds them up.
 
 ```json
 {

@@ -133,6 +133,8 @@ struct LoggedMeal {
     kcal: i64,
     /// Missing when the meal was neither eaten nor skipped, so nothing is known about it.
     status: Option<Status>,
+    /// The dish of the plan that the user replaced with this one.
+    swapped_from: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -201,6 +203,7 @@ async fn get_context(
                     name: m.planned.name,
                     kcal: m.kcal,
                     status: m.status,
+                    swapped_from: m.swapped_from,
                 })
                 .collect(),
             extras: diet.extras,

@@ -3,18 +3,23 @@
 	import { formatKcal, formatStatus, MEAL_NAMES } from '#lib/format.ts';
 	import LogRow from '#lib/LogRow.svelte';
 	import MealItems from '#lib/MealItems.svelte';
+	import MealSwap from '#lib/MealSwap.svelte';
 
 	let {
+		day,
 		meals,
 		openNext,
 		busy,
-		onlog
+		onlog,
+		onswap
 	}: {
+		day: string;
 		meals: DayMeal[];
 		/** Whether to show the ingredients of the next meal without a tap. */
 		openNext: boolean;
 		busy: boolean;
 		onlog: (meal: MealKind, status: MealStatus | null) => void;
+		onswap: (meal: MealKind, name: string | null) => void;
 	} = $props();
 
 	/** The meals that the user opened or closed. */
@@ -38,7 +43,8 @@
 <svelte:document onvisibilitychange={visited} />
 
 <ul class="meals">
-	{#each meals as { meal, name, kcal, items, status } (meal)}
+	{#each meals as planned (planned.meal)}
+		{const { meal, name, kcal, items, status } = $derived(planned)}
 		{const open = $derived(opened[meal] ?? meal === next)}
 		<li>
 			<LogRow
@@ -55,6 +61,9 @@
 				onlog={(status) => onlog(meal, status === 'done' ? 'eaten' : status)}
 			>
 				<MealItems {items} />
+				{#if !status}
+					<MealSwap {day} meal={planned} {busy} onswap={(name) => onswap(meal, name)} />
+				{/if}
 			</LogRow>
 		</li>
 	{/each}

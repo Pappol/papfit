@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Icon from '#lib/Icon.svelte';
+	import Ring from '#lib/Ring.svelte';
 
 	let {
 		name,
@@ -55,9 +56,7 @@
 				aria-disabled={busy}
 				onclick={() => onlog(status === 'done' ? null : 'done')}
 			>
-				<span class="ring">
-					{#if status === 'done'}<Icon name="check" size={20} />{/if}
-				</span>
+				<Ring {status} />
 			</button>
 		{/if}
 	</div>
@@ -129,27 +128,6 @@
 		margin-right: -0.5rem;
 		padding: 0;
 		border-radius: 50%;
-	}
-
-	.ring {
-		box-sizing: border-box;
-		display: grid;
-		place-items: center;
-		width: 2rem;
-		height: 2rem;
-		border: 1.5px solid var(--control);
-		border-radius: 50%;
-		color: var(--background);
-		transition: background-color 150ms;
-	}
-
-	.done .ring {
-		border-color: var(--green);
-		background: var(--green);
-	}
-
-	.skipped .ring {
-		border-style: dashed;
 	}
 
 	/* Saving is usually instant, so only a slow answer dims the buttons. */

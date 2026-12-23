@@ -55,7 +55,14 @@ export type DietPlan = {
 
 export type MealStatus = 'eaten' | 'skipped';
 
-export type DayMeal = PlannedMeal & { kcal: number; status: MealStatus | null };
+export type DayMeal = PlannedMeal & {
+	kcal: number;
+	status: MealStatus | null;
+	/** The dish of the plan that the user replaced with this one. */
+	swapped_from: string | null;
+};
+
+export type QuickExtra = { name: string; kcal: number };
 
 export type Extra = { id: number; name: string | null; kcal: number };
 
@@ -64,6 +71,13 @@ export type Day = {
 	eaten_kcal: number;
 	meals: DayMeal[];
 	extras: Extra[];
+};
+
+export type ShoppingItem = { food: string; amount: string; bought: boolean };
+
+export type Shopping = {
+	has_plan: boolean;
+	list: { starts_on: string; ends_on: string; items: ShoppingItem[] } | null;
 };
 
 export type Sport = 'walking' | 'cycling' | 'home' | 'running' | 'swimming' | 'other';
@@ -240,6 +254,21 @@ export async function getDay(day: string): Promise<Day> {
 	return (await send('GET', `/diet/days/${day}`)).json();
 }
 
+/** Seven days in a row, starting with this one. */
+export async function getNextDays(day: string): Promise<Day[]> {
+	return (await send('GET', `/diet/days/${day}/week`)).json();
+}
+
+export async function getAlternatives(day: string, meal: MealKind): Promise<PlannedMeal[]> {
+	return (await send('GET', `/diet/days/${day}/meals/${meal}/alternatives`)).json();
+}
+
+/** Without a name, the meal goes back to the dish of the plan. */
+export async function swapMeal(day: string, meal: MealKind, name: string | null) {
+	const path = `/diet/days/${day}/meals/${meal}/swap`;
+	await (name === null ? send('DELETE', path) : send('PUT', path, { name }));
+}
+
 /** Without a status, the meal goes back to being only planned. */
 export async function logMeal(day: string, meal: MealKind, status: MealStatus | null) {
 	const path = `/diet/days/${day}/meals/${meal}`;
@@ -252,6 +281,22 @@ export async function addExtra(day: string, name: string, kcal: number) {
 
 export async function deleteExtra(id: number) {
 	await send('DELETE', `/diet/extras/${id}`);
+}
+
+export async function getQuickExtras(): Promise<QuickExtra[]> {
+	return (await send('GET', '/diet/quick-extras')).json();
+}
+
+export async function getShopping(): Promise<Shopping> {
+	return (await send('GET', '/diet/shopping')).json();
+}
+
+export async function startShopping(starts_on: string, days: number) {
+	await send('PUT', '/diet/shopping', { starts_on, days });
+}
+
+export async function saveBought(food: string, bought: boolean) {
+	await send('PUT', '/diet/shopping/bought', { food, bought });
 }
 
 export async function getTrainingPlan(): Promise<TrainingStatus> {

@@ -57,6 +57,11 @@ async fn the_example_covers_every_part_of_the_app() {
         .is_empty()));
     assert!(has(&|d| d["training"]["planned"]["status"] == "skipped"));
     assert!(has(&|d| d["meals"][4]["status"] == "skipped"));
+    assert!(has(&|d| d["meals"][4]["swapped_from"].is_string()));
+    let shopping = get(&client, "/diet/shopping").await;
+    let items = shopping["list"]["items"].as_array().unwrap();
+    assert!(items.iter().any(|i| i["bought"] == true));
+    assert!(items.iter().any(|i| i["bought"] == false));
     let report = get(&client, &format!("/report/{last_week}")).await;
     assert!(report["weight"].is_object() && report["sleep"].is_object());
 

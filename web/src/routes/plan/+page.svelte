@@ -1,16 +1,23 @@
 <script lang="ts">
 	import {
 		getDietPlan,
+		getNextDays,
 		startStandardPlan,
+		swapMeal,
 		undoDietPlan,
+		type Day,
 		type DietPlan,
+		type MealKind,
 		type PlannedMeal
 	} from '#lib/api.ts';
 	import BodyForm from '#lib/BodyForm.svelte';
 	import {
+		addDays,
 		formatDate,
+		formatDay,
 		formatKcal,
 		formatNumber,
+		formatStatus,
 		MEAL_NAMES,
 		today,
 		WEEKDAYS,
@@ -19,14 +26,15 @@
 	import Icon from '#lib/Icon.svelte';
 	import AiReason from '#lib/AiReason.svelte';
 	import MealItems from '#lib/MealItems.svelte';
+	import MealSwap from '#lib/MealSwap.svelte';
 	import Problem from '#lib/Problem.svelte';
 	import { Task } from '#lib/task.svelte.ts';
 
 	let diet = $state.raw<DietPlan>();
+	let days = $state.raw<(Day & { day: string })[]>([]);
 	let editingBody = $state(false);
 	const task = new Task();
 
-	const todayIndex = weekdayIndex(today());
 	/** Smaller differences are not worth new portions after every weigh-in. */
 	const ADJUST_FROM_KCAL = 50;
 	const outdated = $derived(
@@ -36,22 +44,34 @@
 			Math.abs(diet.plan.target_kcal - diet.needs.target_kcal) >= ADJUST_FROM_KCAL
 	);
 
-	const load = () =>
-		task.run(async () => {
-			diet = await getDietPlan();
-		});
+	async function refresh() {
+		const first = today();
+		const [plan, next] = await Promise.all([getDietPlan(), getNextDays(first)]);
+		diet = plan;
+		days = next.map((data, i) => ({ ...data, day: addDays(first, i) }));
+	}
 
-	const start = () =>
-		task.run(async () => {
-			await startStandardPlan(today());
-			diet = await getDietPlan();
-		});
+	const load = () => task.run(refresh);
 
-	const undo = () =>
+	/** Saves a change. A second tap has to wait for the first. */
+	function save(change: () => Promise<void>) {
+		if (task.busy) return;
 		task.run(async () => {
-			await undoDietPlan(today());
-			diet = await getDietPlan();
+			await change();
+			await refresh();
 		});
+	}
+
+	const start = () => save(() => startStandardPlan(today()));
+
+	const undo = () => save(() => undoDietPlan(today()));
+
+	const swap = (day: string, meal: MealKind, name: string | null) =>
+		save(() => swapMeal(day, meal, name));
+
+	function refreshWhenVisible() {
+		if (document.visibilityState === 'visible') task.refresh(refresh);
+	}
 
 	async function bodySaved() {
 		await load();
@@ -67,6 +87,8 @@
 
 	load();
 </script>
+
+<svelte:document onvisibilitychange={refreshWhenVisible} />
 
 <svelte:head><title>Piano pasti · Papfit</title></svelte:head>
 
@@ -102,7 +124,8 @@
 					{#if diet.plan}
 						<p>
 							Il tuo piano è da {formatKcal(diet.plan.target_kcal)}. Puoi adattare le porzioni al
-							nuovo valore. I pasti già segnati restano come sono.
+							nuovo valore. I pasti già segnati restano come sono, i piatti cambiati tornano quelli
+							del piano.
 						</p>
 					{:else}
 						<p>
@@ -136,16 +159,22 @@
 
 	{#if diet?.plan}
 		<div class="week">
-			<h2>La tua settimana</h2>
+			<div class="row">
+				<h2>I prossimi sette giorni</h2>
+				<a href="/shopping">Lista della spesa</a>
+			</div>
 			<p class="prose">
-				Data di inizio: {formatDate(diet.plan.starts_on)}. Pesa pasta e riso a secco, carne e pesce
-				a crudo, i cibi in scatola sgocciolati.
+				Data di inizio del piano: {formatDate(diet.plan.starts_on)}. Se cambi un piatto, vale solo
+				per quel giorno. Pesa pasta e riso a secco, carne e pesce a crudo, i cibi in scatola
+				sgocciolati.
 			</p>
-			{#each diet.plan.week as meals, i (i)}
-				<details open={i === todayIndex}>
+			{#each days as { day, meals }, i (day)}
+				<details open={i === 0}>
 					<summary>
 						<span class="weekday">
-							{WEEKDAYS[i]}{#if i === todayIndex}<span class="today">Oggi</span>{/if}
+							{WEEKDAYS[weekdayIndex(day)]}
+							<small class="muted">{formatDay(day, { day: 'numeric', month: 'short' })}</small>
+							{#if day === today()}<span class="today">Oggi</span>{/if}
 						</span>
 						<span class="muted">{formatKcal(total(meals))}</span>
 						<Icon name="down" size={16} />
@@ -156,8 +185,20 @@
 					{#each meals as meal (meal.meal)}
 						<div class="meal">
 							<h3>{meal.name}</h3>
-							<p class="muted">{MEAL_NAMES[meal.meal]}, {formatKcal(total([meal]))}</p>
+							<p class="muted">
+								{MEAL_NAMES[meal.meal]}, {formatKcal(meal.kcal)}{meal.status
+									? `, ${formatStatus(meal.meal, meal.status)}`
+									: ''}
+							</p>
 							<MealItems items={meal.items} />
+							{#if !meal.status}
+								<MealSwap
+									{day}
+									{meal}
+									busy={task.busy}
+									onswap={(name) => swap(day, meal.meal, name)}
+								/>
+							{/if}
 						</div>
 					{/each}
 				</details>
@@ -177,6 +218,12 @@
 
 	h2 {
 		margin-bottom: 0.25rem;
+	}
+
+	.row a {
+		flex: none;
+		font-size: 0.875rem;
+		line-height: 2.75rem;
 	}
 
 	details {
@@ -216,8 +263,13 @@
 		font-weight: 500;
 	}
 
+	.weekday small {
+		margin-left: 0.25rem;
+		font-weight: 400;
+	}
+
 	.today {
-		margin-left: 0.625rem;
+		margin-left: 0.375rem;
 		padding: 0.125rem 0.5rem;
 		border-radius: 0.375rem;
 		background: var(--secondary);
@@ -249,7 +301,7 @@
 		font-weight: 500;
 	}
 
-	.meal p {
+	.meal > p {
 		margin-bottom: 0.5rem;
 		font-size: 0.875rem;
 	}
