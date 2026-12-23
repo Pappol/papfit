@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { DayMeal, MealKind, MealStatus } from '#lib/api.ts';
-	import { formatKcal, MEAL_NAMES } from '#lib/format.ts';
+	import { formatKcal, formatStatus, MEAL_NAMES } from '#lib/format.ts';
 	import Icon from '#lib/Icon.svelte';
 	import MealItems from '#lib/MealItems.svelte';
 
@@ -51,7 +51,7 @@
 					<span class="dish">{name}</span>
 					<span class="about">
 						{MEAL_NAMES[meal]}{status === 'skipped' ? '' : `, ${formatKcal(kcal)}`}{status
-							? `, ${status}`
+							? `, ${formatStatus(meal, status)}`
 							: ''}
 						<Icon name="down" size={14} />
 					</span>
@@ -59,16 +59,16 @@
 				{#if status === 'skipped'}
 					<button
 						class="quiet"
-						aria-label="Undo skipping {name}"
+						aria-label="Annulla il salto: {name}"
 						aria-disabled={busy}
 						onclick={() => onlog(meal, null)}
 					>
-						Undo
+						Annulla
 					</button>
 				{/if}
 				<button
 					class="tick"
-					aria-label="Eaten: {name}"
+					aria-label="Mangiato: {name}"
 					aria-pressed={status === 'eaten'}
 					aria-disabled={busy}
 					onclick={() => onlog(meal, status === 'eaten' ? null : 'eaten')}
@@ -82,7 +82,7 @@
 				<MealItems {items} />
 				{#if status !== 'skipped'}
 					<button class="quiet muted" aria-disabled={busy} onclick={() => onlog(meal, 'skipped')}>
-						Skip this meal
+						Salta questo pasto
 					</button>
 				{/if}
 			</div>

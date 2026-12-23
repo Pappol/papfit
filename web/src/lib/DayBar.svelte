@@ -1,14 +1,14 @@
 <script lang="ts">
 	import type { Day } from '#lib/api.ts';
-	import { formatKcal, MEAL_NAMES } from '#lib/format.ts';
+	import { formatKcal, formatNumber, formatStatus, MEAL_NAMES } from '#lib/format.ts';
 
 	let { data, target }: { data: Day; target: number } = $props();
 
 	const GAP = 3;
 	const KINDS = [
-		['eaten', 'Meals eaten'],
-		['extra', 'Extras'],
-		['planned', 'Still planned']
+		['eaten', 'Pasti mangiati'],
+		['extra', 'Extra'],
+		['planned', 'Ancora da mangiare']
 	] as const;
 
 	// What was eaten comes first, so that the space from there to the target is what is left.
@@ -44,10 +44,10 @@
 
 	const description = $derived(
 		[
-			`Target ${formatKcal(target)}`,
+			`Obiettivo ${formatKcal(target)}`,
 			...data.meals.map(
 				(meal) =>
-					`${MEAL_NAMES[meal.meal]} ${meal.status ?? 'still planned'}, ${formatKcal(meal.kcal)}`
+					`${MEAL_NAMES[meal.meal]} ${meal.status ? formatStatus(meal.meal, meal.status) : 'ancora da mangiare'}, ${formatKcal(meal.kcal)}`
 			),
 			...data.extras.map((extra) => `Extra, ${formatKcal(extra.kcal)}`)
 		].join('. ')
@@ -65,11 +65,11 @@
 		{/each}
 	</div>
 	<div class="mark" style:left={percent(target)}></div>
-	<div class="target" style:width={percent(target)}>Target {formatKcal(target)}</div>
+	<div class="target" style:width={percent(target)}>Obiettivo {formatKcal(target)}</div>
 </div>
 <ul>
 	{#each groups as { kind, name, kcal } (kind)}
-		<li><i class={kind}></i>{name} <b>{kcal.toLocaleString('en-GB')}</b></li>
+		<li><i class={kind}></i>{name} <b>{formatNumber(kcal)}</b></li>
 	{/each}
 </ul>
 

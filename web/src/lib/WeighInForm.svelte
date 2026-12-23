@@ -25,13 +25,13 @@
 		error = saved = '';
 		const kg = parseNumber(text);
 		if (kg === null) {
-			error = 'Enter your weight as a number, such as 80.5.';
+			error = 'Inserisci il peso come numero, per esempio 80,5.';
 			return;
 		}
 		saving = true;
 		try {
 			await saveWeighIn(day, kg);
-			saved = `Saved for ${formatDate(day)}.`;
+			saved = `Peso salvato in data ${formatDate(day)}.`;
 			text = '';
 			await onsaved();
 		} catch (problem) {
@@ -47,7 +47,7 @@
 <div>
 	<form onsubmit={submit} oninput={() => (saved = '')}>
 		<label>
-			Weight (kg)
+			Peso (kg)
 			<input
 				type="text"
 				inputmode="decimal"
@@ -57,10 +57,10 @@
 				bind:value={text}
 			/>
 		</label>
-		<button class="primary" disabled={saving}>{existing ? 'Replace' : 'Save'}</button>
+		<button class="primary" disabled={saving}>{existing ? 'Sostituisci' : 'Salva'}</button>
 		<label class="date">
-			{day === currentDay ? 'Today,' : 'On'}
-			<input type="date" aria-label="Date" required max={currentDay} bind:value={day} />
+			{day === currentDay ? 'Oggi,' : 'In data'}
+			<input type="date" aria-label="Data" required max={currentDay} bind:value={day} />
 		</label>
 	</form>
 	{#if error}
@@ -68,7 +68,7 @@
 	{:else if saved}
 		<p class="muted" role="status">{saved}</p>
 	{:else if existing}
-		<p class="muted">You already entered {formatKg(existing.kg)} kg for this day.</p>
+		<p class="muted">Per questo giorno hai già inserito {formatKg(existing.kg)} kg.</p>
 	{/if}
 </div>
 

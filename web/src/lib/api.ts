@@ -90,7 +90,7 @@ async function request(method: string, path: string, body?: unknown): Promise<Re
 			signal: AbortSignal.timeout(10_000)
 		});
 	} catch {
-		throw new ApiError("Can't reach the server. Check that Tailscale is connected.");
+		throw new ApiError('Il server non risponde. Controlla che Tailscale sia connesso.');
 	}
 }
 
@@ -98,14 +98,14 @@ async function send(method: string, path: string, body?: unknown): Promise<Respo
 	const response = await request(method, path, body);
 	if (response.ok) return response;
 	const problem = await response.json().catch(() => null);
-	throw new ApiError(problem?.error ?? `The server answered with error ${response.status}.`);
+	throw new ApiError(problem?.error ?? `Il server ha risposto con l'errore ${response.status}.`);
 }
 
 export async function getHealth(): Promise<Health> {
 	const response = await request('GET', '/health');
 	// An unhealthy server answers 503 but still sends its report.
 	if (!response.ok && response.status !== 503) {
-		throw new ApiError(`The server answered with error ${response.status}.`);
+		throw new ApiError(`Il server ha risposto con l'errore ${response.status}.`);
 	}
 	return response.json();
 }
@@ -177,5 +177,5 @@ export async function saveReminder(kind: Reminder['kind'], schedule: Schedule) {
 }
 
 export function errorMessage(problem: unknown): string {
-	return problem instanceof ApiError ? problem.message : 'Something went wrong.';
+	return problem instanceof ApiError ? problem.message : 'Si è verificato un errore.';
 }

@@ -8,11 +8,13 @@
 		oncancel
 	}: { goal: Goal | null; onsaved: () => Promise<void>; oncancel?: () => void } = $props();
 
+	const editable = (value: number) => String(value).replace('.', ',');
+
 	// The form starts from the saved goal, and then belongs to the user.
 	// svelte-ignore state_referenced_locally
-	let height = $state(goal ? String(goal.height_cm) : '');
+	let height = $state(goal ? editable(goal.height_cm) : '');
 	// svelte-ignore state_referenced_locally
-	let target = $state(goal ? String(goal.target_kg) : '');
+	let target = $state(goal ? editable(goal.target_kg) : '');
 	let saving = $state(false);
 	let error = $state('');
 
@@ -22,7 +24,7 @@
 		const height_cm = parseNumber(height);
 		const target_kg = parseNumber(target);
 		if (height_cm === null || target_kg === null) {
-			error = 'Enter both values as numbers.';
+			error = 'Inserisci entrambi i valori come numeri.';
 			return;
 		}
 		saving = true;
@@ -39,16 +41,16 @@
 
 <form onsubmit={submit}>
 	<label>
-		Target weight (kg)
+		Peso obiettivo (kg)
 		<input type="text" inputmode="decimal" autocomplete="off" required bind:value={target} />
 	</label>
 	<label>
-		Height (cm)
+		Altezza (cm)
 		<input type="text" inputmode="decimal" autocomplete="off" required bind:value={height} />
 	</label>
 	<div class="buttons">
-		<button class="primary" disabled={saving}>Save goal</button>
-		{#if oncancel}<button type="button" class="quiet" onclick={oncancel}>Cancel</button>{/if}
+		<button class="primary" disabled={saving}>Salva obiettivo</button>
+		{#if oncancel}<button type="button" class="quiet" onclick={oncancel}>Annulla</button>{/if}
 	</div>
 </form>
 {#if error}<p class="danger" role="alert">{error}</p>{/if}

@@ -1,15 +1,15 @@
 <script lang="ts">
 	import type { WeighIn } from '#lib/api.ts';
-	import { dayNumber, formatDate, formatDay, formatKg } from '#lib/format.ts';
+	import { dayNumber, formatDate, formatDay, formatKg, formatNumber } from '#lib/format.ts';
 
 	let { weighIns, targetKg }: { weighIns: WeighIn[]; targetKg: number | null } = $props();
 
 	const MARGIN = { top: 12, right: 8, bottom: 32, left: 32 };
 	const RANGES = [
-		{ label: 'Month', days: 30 },
-		{ label: '3 months', days: 91 },
-		{ label: 'Year', days: 365 },
-		{ label: 'All', days: Infinity }
+		{ label: 'Mese', days: 30 },
+		{ label: '3 mesi', days: 91 },
+		{ label: 'Anno', days: 365 },
+		{ label: 'Tutto', days: Infinity }
 	];
 
 	let width = $state(0);
@@ -92,7 +92,7 @@
 	}
 </script>
 
-<div class="ranges" role="group" aria-label="Time range">
+<div class="ranges" role="group" aria-label="Periodo">
 	{#each RANGES as range (range.label)}
 		<button
 			aria-pressed={rangeDays === range.days}
@@ -109,8 +109,8 @@
 <!-- The readout has a fixed place, so that a finger on the chart never covers it. -->
 <p class="readout" aria-live="polite">
 	{#if shown}
-		<span><i class="trend"></i>Trend <strong>{formatKg(shown.trend_kg)}</strong></span>
-		<span><i class="scale"></i>Scale <strong>{formatKg(shown.kg)}</strong></span>
+		<span><i class="trend"></i>Tendenza <strong>{formatKg(shown.trend_kg)}</strong></span>
+		<span><i class="scale"></i>Bilancia <strong>{formatKg(shown.kg)}</strong></span>
 		<span class="day">{formatDate(shown.x)}</span>
 	{/if}
 </p>
@@ -122,7 +122,7 @@
 			{width}
 			{height}
 			role="img"
-			aria-label="Weight over time. Use the left and right arrow keys to read each day."
+			aria-label="Peso nel tempo. Usa le frecce sinistra e destra per leggere ogni giorno."
 			tabindex="0"
 			onpointerdown={selectNearest}
 			onpointermove={selectNearest}
@@ -132,7 +132,7 @@
 		>
 			{#each yTicks as tick (tick)}
 				<line class="grid" x1={MARGIN.left} x2={width - MARGIN.right} y1={y(tick)} y2={y(tick)} />
-				<text x="0" y={y(tick)} dy="0.35em">{tick}</text>
+				<text x="0" y={y(tick)} dy="0.35em">{formatNumber(tick)}</text>
 			{/each}
 			{#each xTicks as tick, i (tick)}
 				<text
@@ -160,7 +160,9 @@
 			{/if}
 			<polyline points={line} />
 			{#if targetVisible && targetKg !== null}
-				<text class="goal" x={MARGIN.left} y={y(targetKg) - 8}>Goal {formatKg(targetKg)} kg</text>
+				<text class="goal" x={MARGIN.left} y={y(targetKg) - 8}>
+					Obiettivo {formatKg(targetKg)} kg
+				</text>
 			{/if}
 
 			{#if selected}

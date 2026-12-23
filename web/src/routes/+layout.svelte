@@ -9,10 +9,10 @@
 	import { refreshDevice } from '#lib/push.ts';
 
 	const PAGES = [
-		{ path: '/', name: 'Today', icon: 'today' },
-		{ path: '/plan', name: 'Meal plan', icon: 'plan' },
-		{ path: '/weight', name: 'Weight', icon: 'weight' },
-		{ path: '/notifications', name: 'Reminders', icon: 'bell' }
+		{ path: '/', name: 'Oggi', icon: 'today' },
+		{ path: '/plan', name: 'Piano pasti', icon: 'plan' },
+		{ path: '/weight', name: 'Peso', icon: 'weight' },
+		{ path: '/notifications', name: 'Promemoria', icon: 'bell' }
 	] as const;
 
 	let { children } = $props();
@@ -37,13 +37,13 @@
 </nav>
 {#if notificationsLost}
 	<p class="notice" role="status">
-		Notifications stopped working on this device.
-		<a href="/notifications" onclick={() => (notificationsLost = false)}>Turn them on again</a>
+		Le notifiche non funzionano più su questo dispositivo.
+		<a href="/notifications" onclick={() => (notificationsLost = false)}>Riattivale</a>
 	</p>
 {/if}
 <main>{@render children()}</main>
 <footer>
-	{#if page.url.pathname !== '/status'}<a href="/status">Server status</a>{/if}
+	{#if page.url.pathname !== '/status'}<a href="/status">Stato del server</a>{/if}
 </footer>
 
 <style>

@@ -7,7 +7,7 @@
 {#if task.error}
 	<div role="alert">
 		<p class="danger">{task.error}</p>
-		<button class="quiet" disabled={task.busy} onclick={task.retry}>Try again</button>
+		<button class="quiet" disabled={task.busy} onclick={task.retry}>Riprova</button>
 	</div>
 {/if}
 

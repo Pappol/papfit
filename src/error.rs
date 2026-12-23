@@ -31,11 +31,14 @@ impl IntoResponse for ApiError {
             Self::Invalid(message) => (StatusCode::UNPROCESSABLE_ENTITY, message),
             Self::Push(error) => {
                 tracing::error!("cannot send a notification: {error:#}");
-                (StatusCode::BAD_GATEWAY, format!("Not sent: {error:#}."))
+                (
+                    StatusCode::BAD_GATEWAY,
+                    format!("Notifica non inviata. Dettagli tecnici: {error:#}."),
+                )
             }
             Self::Internal(error) => {
                 tracing::error!("request failed: {error:#}");
-                let message = "Something went wrong on the server.".into();
+                let message = "Si è verificato un errore sul server.".into();
                 (StatusCode::INTERNAL_SERVER_ERROR, message)
             }
         };

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Milestone } from '#lib/api.ts';
-	import { formatDate, formatKg } from '#lib/format.ts';
+	import { formatDate, formatKg, formatNumber } from '#lib/format.ts';
 	import Icon from '#lib/Icon.svelte';
 
 	/** The last milestone is the goal or, without a goal, the next one. */
@@ -13,7 +13,7 @@
 
 	const percent = (lostKg: number) => Math.min(100, Math.max(0, (lostKg / end.lost_kg) * 100));
 	const lost = (m: Milestone) =>
-		`${Math.round(m.lost_kg * 10) / 10} kg lost${m.is_goal ? ', your goal' : ''}`;
+		`${formatNumber(m.lost_kg)} kg persi${m.is_goal ? ', il tuo obiettivo' : ''}`;
 </script>
 
 <!-- The text below says the same in words. -->
@@ -30,21 +30,21 @@
 	{/each}
 </div>
 <div class="ends">
-	<span>Start {formatKg(startKg)} kg</span>
-	<span>{end.is_goal ? 'Goal' : 'Next'} {formatKg(end.kg)} kg</span>
+	<span>Inizio {formatKg(startKg)} kg</span>
+	<span>{end.is_goal ? 'Obiettivo' : 'Prossimo'} {formatKg(end.kg)} kg</span>
 </div>
 
 <div class="words">
 	{#if next}
 		<p>
-			<strong>{formatKg(Math.max(0.1, trendKg - next.kg))} kg to go</strong>
-			<span class="muted">Next milestone: {lost(next)}, at {formatKg(next.kg)} kg</span>
+			<strong>Mancano {formatKg(Math.max(0.1, trendKg - next.kg))} kg</strong>
+			<span class="muted">Prossimo traguardo: {lost(next)}, a {formatKg(next.kg)} kg</span>
 		</p>
 	{:else}
-		<p><strong>You reached your goal</strong></p>
+		<p><strong>Hai raggiunto il tuo obiettivo</strong></p>
 	{/if}
 	{#if reached.length > 0}
-		<ul aria-label="Milestones reached">
+		<ul aria-label="Traguardi raggiunti">
 			{#each reached as m (m.kg)}
 				<li class="row">
 					<span><Icon name="check" size={18} />{lost(m)}</span>

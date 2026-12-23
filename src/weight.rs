@@ -107,7 +107,7 @@ async fn put_weigh_in(
     Path(day): Path<Date>,
     Json(NewWeighIn { kg }): Json<NewWeighIn>,
 ) -> Result<StatusCode, ApiError> {
-    check_range("Weight", kg, 30.0, 300.0, "kg")?;
+    check_range("Peso", kg, 30.0, 300.0, "kg")?;
     check_not_future(day)?;
     sqlx::query(
         "INSERT INTO weigh_in (day, kg) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET kg = excluded.kg",
@@ -147,14 +147,14 @@ async fn put_goal(
     State(state): State<AppState>,
     Json(goal): Json<Goal>,
 ) -> Result<StatusCode, ApiError> {
-    check_range("Height", goal.height_cm, 120.0, 230.0, "cm")?;
-    check_range("Target weight", goal.target_kg, 30.0, 300.0, "kg")?;
+    check_range("Altezza", goal.height_cm, 120.0, 230.0, "cm")?;
+    check_range("Peso obiettivo", goal.target_kg, 30.0, 300.0, "kg")?;
     let lowest = MIN_BMI * (goal.height_cm / 100.0).powi(2);
     if goal.target_kg < lowest {
         return Err(ApiError::Invalid(format!(
-            "The lowest healthy weight for this height is {:.1} kg.",
+            "Il peso sano più basso per questa altezza è {} kg.",
             // Rounded up, so that entering the suggested number works.
-            (lowest * 10.0).ceil() / 10.0
+            format!("{:.1}", (lowest * 10.0).ceil() / 10.0).replace('.', ",")
         )));
     }
     sqlx::query(
@@ -175,7 +175,7 @@ pub fn utc_today() -> Date {
 pub fn check_not_future(day: Date) -> Result<(), ApiError> {
     // The user's day can be ahead of the server's, but never by more than one.
     if day > utc_today() + 1.day() {
-        return Err(ApiError::Invalid("The date is in the future.".into()));
+        return Err(ApiError::Invalid("La data è nel futuro.".into()));
     }
     Ok(())
 }
@@ -185,7 +185,7 @@ pub fn check_range(name: &str, value: f64, min: f64, max: f64, unit: &str) -> Re
         return Ok(());
     }
     Err(ApiError::Invalid(format!(
-        "{name} must be between {min} and {max} {unit}."
+        "{name}: inserisci un valore tra {min} e {max} {unit}."
     )))
 }
 

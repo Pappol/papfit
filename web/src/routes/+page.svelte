@@ -11,7 +11,7 @@
 	} from '#lib/api.ts';
 	import DayBar from '#lib/DayBar.svelte';
 	import ExtraForm from '#lib/ExtraForm.svelte';
-	import { addDays, formatDay, formatKcal, today } from '#lib/format.ts';
+	import { addDays, formatDay, formatKcal, formatNumber, today } from '#lib/format.ts';
 	import Icon from '#lib/Icon.svelte';
 	import MealList from '#lib/MealList.svelte';
 	import Problem from '#lib/Problem.svelte';
@@ -29,15 +29,17 @@
 	/** Portions are rounded, so eating exactly the plan can end slightly above the target. */
 	const ROUNDING_KCAL = 50;
 
+	const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 	const current = $derived(loaded?.day === day);
 	const data = $derived(current || !task.error ? loaded?.data : undefined);
 	const left = $derived(data?.target_kcal == null ? null : data.target_kcal - data.eaten_kcal);
 	const title = $derived(
 		day === today()
-			? 'Today'
+			? 'Oggi'
 			: day === addDays(today(), -1)
-				? 'Yesterday'
-				: formatDay(day, { weekday: 'long' })
+				? 'Ieri'
+				: capitalise(formatDay(day, { weekday: 'long' }))
 	);
 	const date = $derived(formatDay(day, { day: 'numeric', month: 'long' }));
 
@@ -109,10 +111,14 @@
 				<h1>{title}</h1>
 				<p class="muted">{date}</p>
 			</div>
-			<button aria-label="Previous day" onclick={() => show(addDays(day, -1))}>
+			<button aria-label="Giorno precedente" onclick={() => show(addDays(day, -1))}>
 				<Icon name="left" />
 			</button>
-			<button aria-label="Next day" disabled={day >= today()} onclick={() => show(addDays(day, 1))}>
+			<button
+				aria-label="Giorno successivo"
+				disabled={day >= today()}
+				onclick={() => show(addDays(day, 1))}
+			>
 				<Icon name="right" />
 			</button>
 		</header>
@@ -122,25 +128,25 @@
 				{#if data.target_kcal === null || left === null}
 					{#if data.eaten_kcal > 0}
 						<p class="figure">
-							{data.eaten_kcal.toLocaleString('en-GB')} <small>kcal eaten</small>
+							{formatNumber(data.eaten_kcal)} <small>kcal mangiate</small>
 						</p>
 					{/if}
-					<p class="prose">There is no meal plan for this day.</p>
-					<a href="/plan">Go to the meal plan</a>
+					<p class="prose">Per questo giorno non c'è un piano pasti.</p>
+					<a href="/plan">Vai al piano pasti</a>
 				{:else}
 					<p class="figure">
 						{#if left < 0 && left >= -ROUNDING_KCAL}
-							{data.eaten_kcal.toLocaleString('en-GB')} <small>kcal, on plan</small>
+							{formatNumber(data.eaten_kcal)} <small>kcal, come da piano</small>
 						{:else}
-							{Math.abs(left).toLocaleString('en-GB')}
-							<small>kcal {left >= 0 ? 'left' : 'over'}</small>
+							{formatNumber(Math.abs(left))}
+							<small>kcal {left >= 0 ? 'rimaste' : 'in più'}</small>
 						{/if}
 					</p>
 					<DayBar {data} target={data.target_kcal} />
 				{/if}
 			</div>
 		{:else if !task.error}
-			<p class="muted">Loading…</p>
+			<p class="muted">Caricamento…</p>
 		{/if}
 	</div>
 
@@ -148,7 +154,7 @@
 		<div class={['details', { stale: !current }]} inert={!current}>
 			{#if data.meals.length}
 				<section>
-					<h2>Meals</h2>
+					<h2>Pasti</h2>
 					{#key loaded?.day}
 						<MealList
 							meals={data.meals}
@@ -161,7 +167,7 @@
 			{/if}
 
 			<section>
-				<h2>Extras</h2>
+				<h2>Extra</h2>
 				{#if data.extras.length}
 					<ul>
 						{#each data.extras as extra (extra.id)}
@@ -170,25 +176,27 @@
 								<span class="muted">{formatKcal(extra.kcal)}</span>
 								<button
 									class="quiet"
-									aria-label="Delete {extra.name ?? 'extra'}, {formatKcal(extra.kcal)}"
+									aria-label="Elimina {extra.name ?? 'extra'}, {formatKcal(extra.kcal)}"
 									aria-disabled={task.busy}
 									onclick={() => remove(extra)}
 								>
-									Delete
+									Elimina
 								</button>
 							</li>
 						{/each}
 					</ul>
 				{:else}
-					<p class="prose">Anything you eat or drink outside the plan. A rough number is fine.</p>
+					<p class="prose">
+						Tutto quello che mangi o bevi fuori dal piano. Va bene anche una stima.
+					</p>
 				{/if}
 				<div role="status">
 					{#if deleted}
 						{const extra = $derived(deleted)}
 						<p class="deleted muted">
-							Deleted {extra.name ?? 'extra'}, {formatKcal(extra.kcal)}.
+							Hai eliminato: {extra.name ?? 'extra'}, {formatKcal(extra.kcal)}.
 							<button class="quiet" aria-disabled={task.busy} onclick={() => putBack(extra)}>
-								Undo
+								Annulla
 							</button>
 						</p>
 					{/if}

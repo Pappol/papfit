@@ -28,7 +28,7 @@
 
 	const remove = (day: string) =>
 		task.run(async () => {
-			if (!confirm(`Delete the weight for ${formatDate(day)}?`)) return;
+			if (!confirm(`Eliminare il peso registrato in data ${formatDate(day)}?`)) return;
 			await deleteWeighIn(day);
 			weight = await getWeight();
 		});
@@ -48,50 +48,50 @@
 
 <svelte:document onvisibilitychange={refreshWhenVisible} />
 
-<svelte:head><title>Weight · Papfit</title></svelte:head>
+<svelte:head><title>Peso · Papfit</title></svelte:head>
 
 <Problem {task} />
 
-<h1>Weight</h1>
+<h1>Peso</h1>
 
 {#if weight}
 	<section class="top">
 		<div>
 			{#if latest && first}
-				<p class="figure">{formatKg(latest.trend_kg)} <small>kg trend</small></p>
+				<p class="figure">{formatKg(latest.trend_kg)} <small>kg di tendenza</small></p>
 				<p class="prose">
 					{#if weight.weekly_change_kg === null}
-						The trend smooths out daily changes in body water. Your weekly pace appears after two
-						weeks.
+						La tendenza attenua le variazioni quotidiane dovute ai liquidi. Il ritmo settimanale
+						appare dopo due settimane.
 					{:else}
 						{#if Math.abs(change) < 0.05}
-							No change since {formatDate(first.day)}.
+							Nessuna variazione dalla prima pesata ({formatDate(first.day)}).
 						{:else}
-							{change < 0 ? 'Down' : 'Up'} <strong>{formatKg(Math.abs(change))} kg</strong> since
-							{formatDate(first.day)}.
+							Hai {change < 0 ? 'perso' : 'preso'} <strong>{formatKg(Math.abs(change))} kg</strong>
+							dalla prima pesata ({formatDate(first.day)}).
 						{/if}
 						{#if Math.abs(weight.weekly_change_kg) < 0.05}
-							Steady at the moment.
+							Al momento il peso è stabile.
 						{:else}
-							Now {weight.weekly_change_kg < 0 ? 'losing' : 'gaining'}
-							<strong>{formatKg(Math.abs(weight.weekly_change_kg))} kg</strong> a week.
+							Ora stai {weight.weekly_change_kg < 0 ? 'perdendo' : 'prendendo'}
+							<strong>{formatKg(Math.abs(weight.weekly_change_kg))} kg</strong> a settimana.
 						{/if}
 						{#if weight.goal_forecast}
-							At this pace you reach your goal on <strong>
+							A questo ritmo, data prevista per l'obiettivo: <strong>
 								{formatDate(weight.goal_forecast)}
 							</strong>.
 						{/if}
 					{/if}
 				</p>
 			{:else}
-				<p class="prose">Enter your first weight to start the trend.</p>
+				<p class="prose">Inserisci il primo peso per iniziare a vedere la tendenza.</p>
 			{/if}
 		</div>
 		<WeighInForm weighIns={weight.weigh_ins} onsaved={load} />
 	</section>
 
 	{#if weight.weigh_ins.length > 1}
-		<section aria-label="Trend chart">
+		<section aria-label="Grafico della tendenza">
 			<WeightChart weighIns={weight.weigh_ins} targetKg={weight.goal?.target_kg ?? null} />
 		</section>
 	{/if}
@@ -99,13 +99,15 @@
 	<section>
 		{#if weight.goal && !editingGoal}
 			<div class="row">
-				<h2>{showMilestones ? 'Milestones' : `Goal, ${formatKg(weight.goal.target_kg)} kg`}</h2>
-				<button class="quiet" onclick={() => (editingGoal = true)}>Change goal</button>
+				<h2>{showMilestones ? 'Traguardi' : `Obiettivo, ${formatKg(weight.goal.target_kg)} kg`}</h2>
+				<button class="quiet" onclick={() => (editingGoal = true)}>Modifica obiettivo</button>
 			</div>
 		{:else}
-			<h2>Goal</h2>
+			<h2>Obiettivo</h2>
 			{#if !weight.goal}
-				<p class="prose">Set a goal to see the whole way there and when you can reach it.</p>
+				<p class="prose">
+					Imposta un obiettivo per vedere tutto il percorso e quando puoi raggiungerlo.
+				</p>
 			{/if}
 			<GoalForm
 				goal={weight.goal}
@@ -114,7 +116,7 @@
 			/>
 		{/if}
 		{#if latest && showMilestones}
-			{#if !weight.goal}<h2 class="later">Milestones</h2>{/if}
+			{#if !weight.goal}<h2 class="later">Traguardi</h2>{/if}
 			<WeightMilestones milestones={weight.milestones} trendKg={latest.trend_kg} />
 		{/if}
 	</section>
@@ -122,10 +124,10 @@
 	{#if history.length > 0}
 		<section>
 			<details>
-				<summary>All weights <Icon name="down" size={20} /></summary>
+				<summary>Tutti i pesi <Icon name="down" size={20} /></summary>
 				<table>
 					<thead>
-						<tr><th>Date</th><th>Scale</th><th>Trend</th><th></th></tr>
+						<tr><th>Data</th><th>Bilancia</th><th>Tendenza</th><th></th></tr>
 					</thead>
 					<tbody>
 						{#each history as entry (entry.day)}
@@ -136,10 +138,10 @@
 								<td>
 									<button
 										class="quiet"
-										aria-label="Delete {formatDate(entry.day)}"
+										aria-label="Elimina {formatDate(entry.day)}"
 										onclick={() => remove(entry.day)}
 									>
-										Delete
+										Elimina
 									</button>
 								</td>
 							</tr>
@@ -150,7 +152,7 @@
 		</section>
 	{/if}
 {:else if !task.error}
-	<p class="muted">Loading…</p>
+	<p class="muted">Caricamento…</p>
 {/if}
 
 <style>

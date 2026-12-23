@@ -33,31 +33,31 @@ const fn scaled(name: &'static str, kcal: f64, grams: f64) -> Portion {
 }
 
 const fn vegetables(grams: f64) -> Portion {
-    fixed("Vegetables in season", 25.0, grams)
+    fixed("Verdura di stagione", 25.0, grams)
 }
 
 const fn salad() -> Portion {
-    fixed("Mixed salad", 18.0, 100.0)
+    fixed("Insalata mista", 18.0, 100.0)
 }
 
 const fn oil() -> Portion {
-    fixed("Olive oil, 1 tablespoon", 899.0, 10.0)
+    fixed("Olio d'oliva, 1 cucchiaio", 899.0, 10.0)
 }
 
 const fn fruit() -> Portion {
-    fixed("Fruit in season", 55.0, 150.0)
+    fixed("Frutta di stagione", 55.0, 150.0)
 }
 
 const fn bread(grams: f64) -> Portion {
-    scaled("Wholemeal bread", 240.0, grams)
+    scaled("Pane integrale", 240.0, grams)
 }
 
 const fn pasta(grams: f64) -> Portion {
-    scaled("Pasta, dry", 360.0, grams)
+    scaled("Pasta secca", 360.0, grams)
 }
 
 const fn milk() -> Portion {
-    fixed("Semi-skimmed milk", 47.0, 200.0)
+    fixed("Latte parzialmente scremato", 47.0, 200.0)
 }
 
 const fn parmesan(grams: f64) -> Portion {
@@ -65,39 +65,36 @@ const fn parmesan(grams: f64) -> Portion {
 }
 
 const fn passata() -> Portion {
-    fixed("Tomato passata", 32.0, 150.0)
+    fixed("Passata di pomodoro", 32.0, 150.0)
 }
 
 type Dish = (&'static str, &'static [Portion]);
 
 const OATS: Dish = (
-    "Oats with milk and fruit",
-    &[scaled("Rolled oats", 375.0, 45.0), milk(), fruit()],
+    "Avena con latte e frutta",
+    &[scaled("Fiocchi d'avena", 375.0, 45.0), milk(), fruit()],
 );
 const YOGURT: Dish = (
-    "Greek yogurt with bread and jam",
+    "Yogurt greco con pane e marmellata",
     &[
-        fixed("Greek yogurt, 2% fat", 73.0, 170.0),
+        fixed("Yogurt greco 2% di grassi", 73.0, 170.0),
         bread(50.0),
-        fixed("Jam", 250.0, 20.0),
+        fixed("Marmellata", 250.0, 20.0),
     ],
 );
 const RUSKS: Dish = (
-    "Milk and rusks with jam",
+    "Latte e fette biscottate con marmellata",
     &[
         milk(),
-        scaled("Wholemeal rusks (fette biscottate)", 390.0, 40.0),
-        fixed("Jam", 250.0, 20.0),
+        scaled("Fette biscottate integrali", 390.0, 40.0),
+        fixed("Marmellata", 250.0, 20.0),
     ],
 );
-const FRUIT: Dish = ("Fruit", &[fruit()]);
-const NUTS: Dish = (
-    "Walnuts or almonds",
-    &[scaled("Walnuts or almonds", 610.0, 20.0)],
-);
+const FRUIT: Dish = ("Frutta", &[fruit()]);
+const NUTS: Dish = ("Noci o mandorle", &[scaled("Noci o mandorle", 610.0, 20.0)]);
 const PLAIN_YOGURT: Dish = (
-    "Plain yogurt",
-    &[fixed("Plain low-fat yogurt", 55.0, 125.0)],
+    "Yogurt bianco",
+    &[fixed("Yogurt bianco magro", 55.0, 125.0)],
 );
 
 const MEALS: [Meal; 5] = [
@@ -114,19 +111,19 @@ const WEEK: [[Dish; 5]; 7] = [
         OATS,
         FRUIT,
         (
-            "Pasta with lentils",
+            "Pasta e lenticchie",
             &[
                 pasta(65.0),
-                scaled("Tinned lentils", 90.0, 130.0),
+                scaled("Lenticchie in scatola", 90.0, 130.0),
                 vegetables(150.0),
                 oil(),
             ],
         ),
         PLAIN_YOGURT,
         (
-            "Grilled chicken with vegetables",
+            "Pollo alla griglia con verdure",
             &[
-                scaled("Chicken breast", 110.0, 160.0),
+                scaled("Petto di pollo", 110.0, 160.0),
                 vegetables(200.0),
                 bread(70.0),
                 oil(),
@@ -137,20 +134,20 @@ const WEEK: [[Dish; 5]; 7] = [
         YOGURT,
         FRUIT,
         (
-            "Rice salad with tuna",
+            "Insalata di riso con tonno",
             &[
-                scaled("Rice, dry", 355.0, 70.0),
-                scaled("Tuna in water", 110.0, 100.0),
+                scaled("Riso", 355.0, 70.0),
+                scaled("Tonno al naturale", 110.0, 100.0),
                 vegetables(150.0),
                 oil(),
             ],
         ),
         NUTS,
         (
-            "Omelette with potatoes",
+            "Frittata con patate",
             &[
-                fixed("Eggs, 2 medium", 140.0, 110.0),
-                scaled("Potatoes", 80.0, 250.0),
+                fixed("Uova, 2 medie", 140.0, 110.0),
+                scaled("Patate", 80.0, 250.0),
                 vegetables(200.0),
                 oil(),
             ],
@@ -160,15 +157,15 @@ const WEEK: [[Dish; 5]; 7] = [
         RUSKS,
         FRUIT,
         (
-            "Pasta with tomato and parmesan",
+            "Pasta al pomodoro con parmigiano",
             &[pasta(80.0), passata(), parmesan(15.0), salad(), oil()],
         ),
         PLAIN_YOGURT,
         (
-            "Baked cod with potatoes",
+            "Merluzzo al forno con patate",
             &[
-                scaled("Cod or hake, fresh or frozen", 80.0, 200.0),
-                scaled("Potatoes", 80.0, 250.0),
+                scaled("Merluzzo o nasello, fresco o surgelato", 80.0, 200.0),
+                scaled("Patate", 80.0, 250.0),
                 vegetables(200.0),
                 oil(),
             ],
@@ -178,19 +175,19 @@ const WEEK: [[Dish; 5]; 7] = [
         OATS,
         FRUIT,
         (
-            "Rice with chickpeas",
+            "Riso e ceci",
             &[
-                scaled("Rice, dry", 355.0, 65.0),
-                scaled("Tinned chickpeas", 120.0, 120.0),
+                scaled("Riso", 355.0, 65.0),
+                scaled("Ceci in scatola", 120.0, 120.0),
                 vegetables(150.0),
                 oil(),
             ],
         ),
         NUTS,
         (
-            "Turkey with vegetables",
+            "Tacchino con verdure",
             &[
-                scaled("Turkey breast", 110.0, 160.0),
+                scaled("Fesa di tacchino", 110.0, 160.0),
                 vegetables(200.0),
                 bread(70.0),
                 oil(),
@@ -201,7 +198,7 @@ const WEEK: [[Dish; 5]; 7] = [
         YOGURT,
         FRUIT,
         (
-            "Bresaola and parmesan sandwich",
+            "Panino con bresaola e parmigiano",
             &[
                 bread(90.0),
                 scaled("Bresaola", 150.0, 60.0),
@@ -212,9 +209,9 @@ const WEEK: [[Dish; 5]; 7] = [
         ),
         PLAIN_YOGURT,
         (
-            "Salmon with vegetables",
+            "Salmone con verdure",
             &[
-                scaled("Salmon, fresh or frozen", 200.0, 130.0),
+                scaled("Salmone, fresco o surgelato", 200.0, 130.0),
                 vegetables(200.0),
                 bread(60.0),
                 oil(),
@@ -225,10 +222,10 @@ const WEEK: [[Dish; 5]; 7] = [
         RUSKS,
         FRUIT,
         (
-            "Minestrone with beans and pasta",
+            "Minestrone con fagioli e pasta",
             &[
-                fixed("Minestrone vegetables, fresh or frozen", 35.0, 300.0),
-                scaled("Tinned borlotti beans", 95.0, 130.0),
+                fixed("Verdure per minestrone, fresche o surgelate", 35.0, 300.0),
+                scaled("Fagioli borlotti in scatola", 95.0, 130.0),
                 pasta(40.0),
                 parmesan(10.0),
                 oil(),
@@ -236,7 +233,7 @@ const WEEK: [[Dish; 5]; 7] = [
         ),
         PLAIN_YOGURT,
         (
-            "Pizza margherita with salad",
+            "Pizza margherita con insalata",
             &[scaled("Pizza margherita", 270.0, 240.0), salad()],
         ),
     ],
@@ -244,10 +241,10 @@ const WEEK: [[Dish; 5]; 7] = [
         OATS,
         FRUIT,
         (
-            "Pasta with meat sauce",
+            "Pasta al ragù",
             &[
                 pasta(75.0),
-                scaled("Lean minced beef", 140.0, 80.0),
+                scaled("Macinato magro di manzo", 140.0, 80.0),
                 passata(),
                 parmesan(10.0),
                 oil(),
@@ -255,7 +252,7 @@ const WEEK: [[Dish; 5]; 7] = [
         ),
         NUTS,
         (
-            "Mozzarella with vegetables",
+            "Mozzarella con verdure",
             &[
                 scaled("Mozzarella", 253.0, 100.0),
                 vegetables(250.0),

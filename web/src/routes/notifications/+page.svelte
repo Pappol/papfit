@@ -30,7 +30,7 @@
 			subscription = await turnOn();
 			if (!subscription) {
 				throw new ApiError(
-					'Notifications are blocked. Allow them for Papfit in the settings of this device, then try again.'
+					'Le notifiche sono bloccate. Consentile per Papfit nelle impostazioni di questo dispositivo, poi riprova.'
 				);
 			}
 		});
@@ -47,42 +47,45 @@
 			message = '';
 			if (!subscription) return;
 			await sendTestNotification(subscription.endpoint);
-			message = 'Sent. It should arrive within a few seconds.';
+			message = 'Inviata. Dovrebbe arrivare entro pochi secondi.';
 		});
 
 	load();
 </script>
 
-<svelte:head><title>Reminders · Papfit</title></svelte:head>
+<svelte:head><title>Promemoria · Papfit</title></svelte:head>
 
 <Problem {task} />
 
 <div class="columns">
 	<section>
-		<h1>Reminders</h1>
-		<h2>This device</h2>
+		<h1>Promemoria</h1>
+		<h2>Questo dispositivo</h2>
 		{#if supported === 'needs-home-screen'}
-			<p class="prose">To get notifications, open Papfit from the Home Screen:</p>
+			<p class="prose">Per ricevere le notifiche, apri Papfit dalla schermata Home:</p>
 			<ol>
-				<li>In Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</li>
-				<li>Open Papfit from its new icon and come back to this page.</li>
+				<li>
+					In Safari, tocca <strong>Condividi</strong>, poi
+					<strong>Aggiungi alla schermata Home</strong>.
+				</li>
+				<li>Apri Papfit dalla nuova icona e torna su questa pagina.</li>
 			</ol>
 		{:else if supported === 'unsupported'}
 			<p class="prose">
-				This browser can't show notifications here. They need a secure address, such as the one from
-				Tailscale that starts with https.
+				Questo browser non può mostrare notifiche qui. Serve un indirizzo sicuro, come quello di
+				Tailscale che inizia con https.
 			</p>
 		{:else if subscription}
-			<p>Notifications are on.</p>
+			<p>Le notifiche sono attive.</p>
 			<div class="buttons">
-				<button class="primary" disabled={task.busy} onclick={test}>Send a test</button>
-				<button class="quiet" disabled={task.busy} onclick={disable}>Turn off</button>
+				<button class="primary" disabled={task.busy} onclick={test}>Invia una prova</button>
+				<button class="quiet" disabled={task.busy} onclick={disable}>Disattiva</button>
 			</div>
 		{:else if subscription === undefined}
-			<p class="muted">Loading…</p>
+			<p class="muted">Caricamento…</p>
 		{:else}
-			<p>Notifications are off.</p>
-			<button class="primary" disabled={task.busy} onclick={enable}>Turn on</button>
+			<p>Le notifiche sono disattivate.</p>
+			<button class="primary" disabled={task.busy} onclick={enable}>Attiva</button>
 		{/if}
 		{#if message}
 			<p class="muted" role="status">{message}</p>

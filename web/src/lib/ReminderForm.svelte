@@ -5,19 +5,19 @@
 
 	const TEXTS = {
 		log_meals: {
-			title: 'Meals',
-			label: 'Remind me to log my meals',
-			skipped: 'Skipped if every planned meal is already ticked off or skipped.'
+			title: 'Pasti',
+			label: 'Ricordami di segnare i pasti',
+			skipped: 'Non arriva se hai già spuntato o saltato tutti i pasti del piano.'
 		},
 		weigh_in: {
-			title: 'Weigh-in',
-			label: 'Remind me to weigh in',
-			skipped: 'Skipped if you already entered your weight that day.'
+			title: 'Pesata',
+			label: 'Ricordami di pesarmi',
+			skipped: 'Non arriva se quel giorno hai già inserito il peso.'
 		}
 	};
 	const texts = $derived(TEXTS[reminder.kind]);
 
-	const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+	const DAYS = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
 
 	// The form starts from the saved schedule, and then belongs to the user.
 	// svelte-ignore state_referenced_locally
@@ -60,7 +60,7 @@
 <form onsubmit={submit} oninput={() => (saved = false)}>
 	<label class="switch">
 		<h2>{texts.title}</h2>
-		<span>{enabled ? 'On' : 'Off'}</span>
+		<span>{enabled ? 'Attivo' : 'Disattivato'}</span>
 		<input
 			type="checkbox"
 			role="switch"
@@ -73,7 +73,7 @@
 	{#if enabled}
 		<p class="prose">{texts.skipped}</p>
 		<fieldset>
-			<legend>Days</legend>
+			<legend>Giorni</legend>
 			{#each DAYS as day, i (day)}
 				<label class="day">
 					<input type="checkbox" value={i + 1} bind:group={weekdays} />
@@ -83,11 +83,11 @@
 		</fieldset>
 		<div class="end">
 			<label>
-				Time
+				Orario
 				<input type="time" required bind:value={time} />
 			</label>
-			<button class="primary" disabled={saving}>Save</button>
-			{#if saved}<p class="muted" role="status">Saved.</p>{/if}
+			<button class="primary" disabled={saving}>Salva</button>
+			{#if saved}<p class="muted" role="status">Salvato.</p>{/if}
 		</div>
 	{/if}
 	{#if error}<p class="danger" role="alert">{error}</p>{/if}

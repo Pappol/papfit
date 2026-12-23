@@ -139,11 +139,13 @@ async fn put_body(
 ) -> Result<StatusCode, ApiError> {
     let year = utc_today().year();
     if !(year - 100..=year).contains(&body.birth_year) {
-        return Err(ApiError::Invalid("Enter the year you were born.".into()));
+        return Err(ApiError::Invalid(
+            "Inserisci il tuo anno di nascita.".into(),
+        ));
     }
     if year - body.birth_year < 18 {
         return Err(ApiError::Invalid(
-            "The calculation only works for adults.".into(),
+            "Il calcolo vale solo per gli adulti.".into(),
         ));
     }
     sqlx::query(
@@ -267,7 +269,7 @@ async fn create_standard_plan(
 ) -> Result<StatusCode, ApiError> {
     check_not_future(starts_on)?;
     let needs = load_needs(&state.pool).await?.ok_or_else(|| {
-        ApiError::Invalid("Enter your weight, your goal and your details first.".into())
+        ApiError::Invalid("Prima inserisci il peso, l'obiettivo e i tuoi dati.".into())
     })?;
     let week = serde_json::to_string(&standard_diet::week(needs.target_kcal))?;
     sqlx::query("INSERT INTO diet_plan (starts_on, target_kcal, week) VALUES (?, ?, ?)")
@@ -413,7 +415,7 @@ async fn put_meal(
     let planned = load_plan_for(&state.pool, day)
         .await?
         .and_then(|p| p.into_meals_of(day).into_iter().find(|p| p.meal == meal))
-        .ok_or_else(|| ApiError::Invalid("This meal is not in the plan for that day.".into()))?;
+        .ok_or_else(|| ApiError::Invalid("Questo pasto non è nel piano di quel giorno.".into()))?;
     sqlx::query(
         "INSERT INTO meal_log (day, meal, status, planned) VALUES (?, ?, ?, ?) \
          ON CONFLICT (day, meal) DO UPDATE SET status = excluded.status",
@@ -465,13 +467,13 @@ async fn add_extra(
     Json(NewExtra { name, kcal }): Json<NewExtra>,
 ) -> Result<StatusCode, ApiError> {
     check_not_future(day)?;
-    check_range("Calories", kcal as f64, 1.0, 5000.0, "kcal")?;
+    check_range("Calorie", kcal as f64, 1.0, 5000.0, "kcal")?;
     let name = name.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty());
     if name
         .as_ref()
         .is_some_and(|n| n.chars().count() > MAX_NAME_LENGTH)
     {
-        return Err(ApiError::Invalid("Use a shorter name.".into()));
+        return Err(ApiError::Invalid("Usa un nome più corto.".into()));
     }
     sqlx::query("INSERT INTO extra (day, name, kcal) VALUES (?, ?, ?)")
         .bind(day.to_string())

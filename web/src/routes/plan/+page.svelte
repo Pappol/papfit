@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { getDietPlan, startStandardPlan, type DietPlan, type PlannedMeal } from '#lib/api.ts';
 	import BodyForm from '#lib/BodyForm.svelte';
-	import { formatDate, formatKcal, MEAL_NAMES, today } from '#lib/format.ts';
+	import { formatDate, formatKcal, formatNumber, MEAL_NAMES, today } from '#lib/format.ts';
 	import Icon from '#lib/Icon.svelte';
 	import MealItems from '#lib/MealItems.svelte';
 	import Problem from '#lib/Problem.svelte';
 	import { Task } from '#lib/task.svelte.ts';
 
-	const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+	const WEEKDAYS = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
 
 	let diet = $state.raw<DietPlan>();
 	let editingBody = $state(false);
@@ -48,45 +48,48 @@
 	load();
 </script>
 
-<svelte:head><title>Meal plan · Papfit</title></svelte:head>
+<svelte:head><title>Piano pasti · Papfit</title></svelte:head>
 
 <Problem {task} />
 
 <div class="columns">
 	<div>
-		<h1>Meal plan</h1>
+		<h1>Piano pasti</h1>
 
 		{#if diet}
 			{#if diet.needs}
 				<p class="figure">
-					{Math.round(diet.needs.target_kcal).toLocaleString('en-GB')} <small>kcal a day</small>
+					{formatNumber(Math.round(diet.needs.target_kcal))} <small>kcal al giorno</small>
 				</p>
 				<p class="prose">
-					You use about {formatKcal(diet.needs.maintenance_kcal)} a day, estimated from your weight, height,
-					age, sex and activity. This is not medical advice. Ask a doctor first if you are pregnant or
-					breastfeeding, or have a medical condition.
+					Consumi circa {formatKcal(diet.needs.maintenance_kcal)} al giorno, una stima basata su peso,
+					altezza, età, sesso e attività. Non è un consiglio medico. Chiedi prima al medico in caso di
+					gravidanza, allattamento o problemi di salute.
 				</p>
 			{:else if diet.body}
 				<p class="prose">
-					Your weight, height and target weight are needed too, to work out your daily calories.
+					Per calcolare le tue calorie giornaliere servono anche peso, altezza e peso obiettivo.
 				</p>
-				<p><a href="/weight">Enter them</a></p>
+				<p><a href="/weight">Inseriscili</a></p>
 			{:else}
-				<p class="prose">Enter a few details to work out your daily calories.</p>
+				<p class="prose">Inserisci alcuni dati per calcolare le tue calorie giornaliere.</p>
 			{/if}
 
 			{#if diet.needs && (!diet.plan || outdated)}
 				<div class="start">
 					{#if diet.plan}
 						<p>
-							Your plan is for {formatKcal(diet.plan.target_kcal)}. You can adjust the portions to
-							your new number. Days you already logged stay as they are.
+							Il tuo piano è da {formatKcal(diet.plan.target_kcal)}. Puoi adattare le porzioni al
+							nuovo valore. I pasti già segnati restano come sono.
 						</p>
 					{:else}
-						<p>A standard week of simple Italian meals, with portions for your calories.</p>
+						<p>
+							Una settimana standard di piatti italiani semplici, con porzioni adatte alle tue
+							calorie.
+						</p>
 					{/if}
 					<button class="primary" disabled={task.busy} onclick={start}>
-						{diet.plan ? 'Adjust the plan' : 'Start the standard plan'}
+						{diet.plan ? 'Adatta il piano' : 'Inizia il piano standard'}
 					</button>
 				</div>
 			{/if}
@@ -98,25 +101,25 @@
 					oncancel={diet.body ? () => (editingBody = false) : undefined}
 				/>
 			{:else}
-				<button class="quiet" onclick={() => (editingBody = true)}>Change details</button>
+				<button class="quiet" onclick={() => (editingBody = true)}>Modifica i dati</button>
 			{/if}
 		{:else if !task.error}
-			<p class="muted">Loading…</p>
+			<p class="muted">Caricamento…</p>
 		{/if}
 	</div>
 
 	{#if diet?.plan}
 		<div class="week">
-			<h2>Your week</h2>
+			<h2>La tua settimana</h2>
 			<p class="prose">
-				Since {formatDate(diet.plan.starts_on)}. Weigh pasta and rice dry, meat and fish raw, and
-				tins drained.
+				Data di inizio: {formatDate(diet.plan.starts_on)}. Pesa pasta e riso a secco, carne e pesce
+				a crudo, i cibi in scatola sgocciolati.
 			</p>
 			{#each diet.plan.week as meals, i (i)}
 				<details open={i === todayIndex}>
 					<summary>
 						<span class="weekday">
-							{WEEKDAYS[i]}{#if i === todayIndex}<span class="today">Today</span>{/if}
+							{WEEKDAYS[i]}{#if i === todayIndex}<span class="today">Oggi</span>{/if}
 						</span>
 						<span class="muted">{formatKcal(total(meals))}</span>
 						<Icon name="down" size={16} />

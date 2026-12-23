@@ -11,3 +11,5 @@ Single-user, self-hosted diet, weight and exercise tracker. See README.md for co
 - Plans and logs are separate. A planned meal or workout is never counted as done until it is logged.
 - AI-written plans apply without approval, so safety limits belong in the server, never only in a prompt.
 - Units are kg, cm and kcal.
+- Everything the user sees is in Italian, server messages, notifications and AI-written plans included. There
+  is no translation layer. Code, API names, logs and documentation are in English. Wording: `web/DESIGN.md`.

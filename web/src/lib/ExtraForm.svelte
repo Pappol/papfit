@@ -14,7 +14,7 @@
 		error = '';
 		const kcal = parseWholeNumber(text);
 		if (kcal === null) {
-			error = 'Enter the calories as a whole number, such as 250.';
+			error = 'Inserisci le calorie come numero intero, per esempio 250.';
 			return;
 		}
 		saving = true;
@@ -32,14 +32,20 @@
 
 <form onsubmit={submit}>
 	<label>
-		What (optional)
-		<input type="text" autocomplete="off" maxlength="100" bind:value={name} />
+		Cosa
+		<input
+			type="text"
+			autocomplete="off"
+			maxlength="100"
+			placeholder="facoltativo"
+			bind:value={name}
+		/>
 	</label>
 	<label>
-		Calories
+		Calorie
 		<input type="text" inputmode="numeric" autocomplete="off" required bind:value={text} />
 	</label>
-	<button class="primary" disabled={saving}>Add</button>
+	<button class="primary" disabled={saving}>Aggiungi</button>
 </form>
 {#if error}<p class="danger" role="alert">{error}</p>{/if}
 

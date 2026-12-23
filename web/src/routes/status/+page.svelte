@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getHealth, type Health } from '#lib/api.ts';
+	import { formatTime } from '#lib/format.ts';
 	import Icon from '#lib/Icon.svelte';
 
 	let health = $state<Health>();
@@ -19,25 +20,22 @@
 		if (document.visibilityState === 'visible') load();
 	}
 
-	const formatTime = (time: string) =>
-		new Date(time).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-
 	load();
 </script>
 
 <svelte:document onvisibilitychange={refreshWhenVisible} />
 
-<svelte:head><title>Server status · Papfit</title></svelte:head>
+<svelte:head><title>Stato del server · Papfit</title></svelte:head>
 
-<h1>Server status</h1>
+<h1>Stato del server</h1>
 
 {#if failed}
 	<div role="alert">
-		<p class="danger">Can't reach the server.</p>
+		<p class="danger">Il server non risponde.</p>
 		<p class="prose">
-			Check that Tailscale is connected on this device and that the Raspberry Pi is on.
+			Controlla che Tailscale sia connesso su questo dispositivo e che il Raspberry Pi sia acceso.
 		</p>
-		<button class="quiet" onclick={load}>Try again</button>
+		<button class="quiet" onclick={load}>Riprova</button>
 	</div>
 {:else if health}
 	<dl>
@@ -45,23 +43,23 @@
 			<dt>Database</dt>
 			<dd class={{ danger: !health.healthy }}>
 				{#if health.healthy}<Icon name="check" size={18} />{/if}
-				{health.healthy ? 'Working' : 'Not readable'}
+				{health.healthy ? 'Funzionante' : 'Non leggibile'}
 			</dd>
 		</div>
 		<div class="row">
-			<dt>Last backup</dt>
+			<dt>Ultimo backup</dt>
 			<dd class={{ danger: health.backup_overdue }}>
-				{health.last_backup_at ? formatTime(health.last_backup_at) : 'None yet'}
-				{#if health.backup_overdue && health.last_backup_at}(overdue){/if}
+				{health.last_backup_at ? formatTime(health.last_backup_at) : 'Ancora nessuno'}
+				{#if health.backup_overdue && health.last_backup_at}(in ritardo){/if}
 			</dd>
 		</div>
 		<div class="row">
-			<dt>Version</dt>
+			<dt>Versione</dt>
 			<dd>{health.version}</dd>
 		</div>
 	</dl>
 {:else}
-	<p class="muted">Connecting…</p>
+	<p class="muted">Connessione…</p>
 {/if}
 
 <style>

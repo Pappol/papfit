@@ -16,5 +16,10 @@ Anthropic's or Claude's name or logo in the interface.
 - **Errors:** requests of a page go through `Task`, and `Problem` shows what failed and tries it again.
 - **Motion:** only in answer to a tap, under 250 ms, and off when the device asks for less motion.
 - **Words:** name things as the user does, say what happened and what to do next. No filler.
+- **Italian:** all visible text is Italian, written where it is used, and addresses the user as "tu". Avoid
+  wording that depends on the user's gender. Numbers and dates go through `src/lib/format.ts`. Put a date
+  after a colon, in brackets or after "in data", because "il" and "dal" change before 8 and 11. Fixed terms:
+  piano pasti (meal plan), extra, pesata (weigh-in), tendenza (trend), obiettivo (goal), traguardo
+  (milestone), promemoria (reminder), segnare (to log).
 
 Colours and shared classes are in `src/app.css`. Use its variables, never a colour of your own.
