@@ -16,6 +16,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use crate::{
     AppState,
     error::{ApiError, ErrorBody},
+    repeats::{self, RequestKey, Undo},
     standard_diet,
     weight::{self, check_not_future, check_range, utc_today},
 };
@@ -243,7 +244,6 @@ impl PlannedMeal {
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub struct Plan {
-    #[serde(skip)]
     pub id: i64,
     #[schema(format = Date)]
     starts_on: String,
@@ -372,6 +372,7 @@ pub struct PlanStart {
 }
 
 /// Bring back the plan before the newest one. The plan that is undone keeps its days.
+/// Safe to repeat with the same `plan_id`.
 #[utoipa::path(
     post,
     path = "/diet/plan/undo",
@@ -379,21 +380,9 @@ pub struct PlanStart {
 )]
 async fn undo_plan(
     State(state): State<AppState>,
-    Json(PlanStart { starts_on }): Json<PlanStart>,
+    Json(undo): Json<Undo>,
 ) -> Result<StatusCode, ApiError> {
-    check_not_future(starts_on)?;
-    let inserted = sqlx::query(
-        "INSERT INTO diet_plan (starts_on, target_kcal, week, reason, undo_id) \
-         SELECT ?, target_kcal, week, reason, undo_id FROM diet_plan \
-         WHERE id = (SELECT undo_id FROM diet_plan ORDER BY id DESC LIMIT 1)",
-    )
-    .bind(starts_on.to_string())
-    .execute(&state.pool)
-    .await?;
-    if inserted.rows_affected() == 0 {
-        return Err(ApiError::Invalid("Non c'è un piano precedente.".into()));
-    }
-    Ok(StatusCode::NO_CONTENT)
+    repeats::undo_plan(&state.pool, "diet_plan", "target_kcal, week, reason", undo).await
 }
 
 /// Start the standard week, with portions that fit the current energy needs.
@@ -646,16 +635,20 @@ struct NewExtra {
     kcal: i64,
 }
 
-/// Add something eaten outside the plan.
+/// Add something eaten outside the plan. Safe to repeat with the same `idempotency-key`.
 #[utoipa::path(
     post,
     path = "/diet/days/{day}/extras",
-    params(("day" = String, Path, format = Date)),
+    params(
+        ("day" = String, Path, format = Date),
+        ("idempotency-key" = Option<String>, Header, description = "A random key for this extra")
+    ),
     responses((status = 204), (status = 422, body = ErrorBody))
 )]
 async fn add_extra(
     State(state): State<AppState>,
     Path(day): Path<Date>,
+    RequestKey(key): RequestKey,
     Json(NewExtra { name, kcal }): Json<NewExtra>,
 ) -> Result<StatusCode, ApiError> {
     check_not_future(day)?;
@@ -667,12 +660,16 @@ async fn add_extra(
     {
         return Err(ApiError::Invalid("Usa un nome più corto.".into()));
     }
-    sqlx::query("INSERT INTO extra (day, name, kcal) VALUES (?, ?, ?)")
-        .bind(day.to_string())
-        .bind(name)
-        .bind(kcal)
-        .execute(&state.pool)
-        .await?;
+    sqlx::query(
+        "INSERT INTO extra (day, name, kcal, request_key) VALUES (?, ?, ?, ?) \
+         ON CONFLICT (request_key) DO NOTHING",
+    )
+    .bind(day.to_string())
+    .bind(name)
+    .bind(kcal)
+    .bind(key)
+    .execute(&state.pool)
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

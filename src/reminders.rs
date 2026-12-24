@@ -135,6 +135,12 @@ pub async fn send_due(pool: &SqlitePool, now: Timestamp) -> Result<()> {
     let Some(timezone) = timezone else {
         return Ok(());
     };
+    let has_device: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM push_device)")
+        .fetch_one(pool)
+        .await?;
+    if !has_device {
+        return Ok(());
+    }
     let now = now.to_zoned_datetime(TimeZone::get(&timezone)?);
     let today = now.date().to_string();
 
@@ -151,15 +157,28 @@ pub async fn send_due(pool: &SqlitePool, now: Timestamp) -> Result<()> {
         if !due || reminder.kind.is_done(pool, now.date()).await? {
             continue;
         }
-        // Without any success it is tried again in a minute.
-        if send_to_all(pool, &reminder.kind.message()).await? {
-            sqlx::query("UPDATE reminder SET last_sent_on = ? WHERE kind = ?")
-                .bind(&today)
-                .bind(reminder.kind)
-                .execute(pool)
-                .await?;
+        // Stored first. If the card is full or broken, no reminder is better than one every minute.
+        set_last_sent(pool, reminder.kind, Some(&today)).await?;
+        let sent = send_to_all(pool, &reminder.kind.message()).await;
+        if !matches!(sent, Ok(true)) {
+            // Without any success it is tried again in a minute.
+            set_last_sent(pool, reminder.kind, reminder.last_sent_on.as_deref()).await?;
         }
+        sent?;
     }
+    Ok(())
+}
+
+async fn set_last_sent(
+    pool: &SqlitePool,
+    kind: Kind,
+    day: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE reminder SET last_sent_on = ? WHERE kind = ?")
+        .bind(day)
+        .bind(kind)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 

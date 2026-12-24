@@ -6,10 +6,12 @@ mod diet;
 mod error;
 mod example;
 mod foods;
+mod headers;
 mod origin;
 mod patterns;
 pub mod push;
 pub mod reminders;
+mod repeats;
 mod report;
 mod shopping;
 mod sleep;
@@ -43,5 +45,6 @@ pub fn app(state: AppState) -> Router {
             example::choose_data,
         ))
         .layer(middleware::from_fn(origin::refuse_other_sites))
+        .layer(middleware::from_fn(headers::protect))
         .layer(TraceLayer::new_for_http())
 }

@@ -13,8 +13,8 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     AppState,
-    diet::PlanStart,
     error::{ApiError, ErrorBody},
+    repeats::{self, RequestKey, Undo},
     standard_training::{self, LEVELS},
     weight::{self, check_not_future, check_range, utc_today},
 };
@@ -85,6 +85,7 @@ pub struct Workout {
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub struct TrainingPlan {
+    id: i64,
     #[schema(format = Date)]
     starts_on: String,
     /// From 1, the easiest. For a plan by an AI model, the closest one.
@@ -105,7 +106,7 @@ impl TrainingPlan {
     }
 }
 
-const PLAN_QUERY: &str = "SELECT starts_on, level, season, week, reason, \
+const PLAN_QUERY: &str = "SELECT id, starts_on, level, season, week, reason, \
     undo_id IS NOT NULL AS can_undo FROM training_plan";
 
 pub async fn load_plan_for(
@@ -160,6 +161,7 @@ pub async fn save_ai_plan(
 }
 
 /// Bring back the plan before the newest one. The plan that is undone keeps its days.
+/// Safe to repeat with the same `plan_id`.
 #[utoipa::path(
     post,
     path = "/training/plan/undo",
@@ -167,21 +169,15 @@ pub async fn save_ai_plan(
 )]
 async fn undo_plan(
     State(state): State<AppState>,
-    Json(PlanStart { starts_on }): Json<PlanStart>,
+    Json(undo): Json<Undo>,
 ) -> Result<StatusCode, ApiError> {
-    check_not_future(starts_on)?;
-    let inserted = sqlx::query(
-        "INSERT INTO training_plan (starts_on, level, season, week, reason, undo_id) \
-         SELECT ?, level, season, week, reason, undo_id FROM training_plan \
-         WHERE id = (SELECT undo_id FROM training_plan ORDER BY id DESC LIMIT 1)",
+    repeats::undo_plan(
+        &state.pool,
+        "training_plan",
+        "level, season, week, reason",
+        undo,
     )
-    .bind(starts_on.to_string())
-    .execute(&state.pool)
-    .await?;
-    if inserted.rows_affected() == 0 {
-        return Err(ApiError::Invalid("Non c'è un piano precedente.".into()));
-    }
-    Ok(StatusCode::NO_CONTENT)
+    .await
 }
 
 async fn load_planned(pool: &SqlitePool, day: Date) -> Result<Option<Workout>, sqlx::Error> {
@@ -486,28 +482,34 @@ struct NewSession {
     minutes: i64,
 }
 
-/// Add something the user did outside the plan.
+/// Add something the user did outside the plan. Safe to repeat with the same `idempotency-key`.
 #[utoipa::path(
     post,
     path = "/training/days/{day}/sessions",
-    params(("day" = String, Path, format = Date)),
+    params(
+        ("day" = String, Path, format = Date),
+        ("idempotency-key" = Option<String>, Header, description = "A random key for this session")
+    ),
     responses((status = 204), (status = 422, body = ErrorBody))
 )]
 async fn add_session(
     State(state): State<AppState>,
     Path(day): Path<Date>,
+    RequestKey(key): RequestKey,
     Json(NewSession { sport, minutes }): Json<NewSession>,
 ) -> Result<StatusCode, ApiError> {
     check_not_future(day)?;
     check_minutes(minutes)?;
     sqlx::query(
-        "INSERT INTO training_log (day, sport, status, minutes, kcal) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO training_log (day, sport, status, minutes, kcal, request_key) \
+         VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (request_key) DO NOTHING",
     )
     .bind(day.to_string())
     .bind(sport)
     .bind(WorkoutStatus::Done)
     .bind(minutes)
     .bind(estimate(&state.pool, sport, minutes).await?)
+    .bind(key)
     .execute(&state.pool)
     .await?;
     Ok(StatusCode::NO_CONTENT)

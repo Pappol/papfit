@@ -93,6 +93,23 @@ async fn unknown_addresses_are_not_answered_with_the_web_app() {
     );
 }
 
+#[tokio::test]
+async fn answers_cannot_be_framed_or_cached() {
+    let dir = TempDir::new().unwrap();
+    let state = state(&dir).await;
+    for path in ["/", "/api/v1/health", "/api/v1/unknown"] {
+        let response = send(&state, "GET", path).await;
+        let header = |name| response.headers().get(name).map(|v| v.to_str().unwrap());
+        assert_eq!(header("x-frame-options"), Some("DENY"), "{path}");
+        assert_eq!(header("x-content-type-options"), Some("nosniff"), "{path}");
+        let policy = header("content-security-policy").unwrap();
+        assert!(policy.contains("frame-ancestors 'none'"), "{path}");
+        if path.starts_with("/api/") {
+            assert_eq!(header("cache-control"), Some("no-store"), "{path}");
+        }
+    }
+}
+
 fn migrator(migrations: &[(i64, &'static str)]) -> Migrator {
     let migrations = migrations
         .iter()
