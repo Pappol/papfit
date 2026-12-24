@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Night } from '#lib/api.ts';
 	import {
+		averageRest,
 		dayNumber,
 		formatDate,
 		formatDay,
@@ -8,6 +9,7 @@
 		formatNumber,
 		today
 	} from '#lib/format.ts';
+	import { Selection } from '#lib/selection.svelte.ts';
 
 	let { nights, minMinutes }: { nights: Night[]; minMinutes: number } = $props();
 
@@ -26,7 +28,7 @@
 
 	let width = $state(0);
 	let range = $state.raw<(typeof RANGES)[number]>(RANGES[0]);
-	let selectedIndex = $state<number | null>(null);
+	const selection = new Selection(() => points.map((p) => center(p.slot)));
 
 	const lastDay = $derived(Math.max(dayNumber(today()), dayNumber(nights.at(-1)?.day ?? today())));
 	const slots = $derived(range.days / range.step);
@@ -34,32 +36,24 @@
 
 	/** One for each night or week that has data. */
 	const points = $derived.by(() => {
-		const groups = new Map<number, Night[]>();
-		for (const night of nights) {
-			const slot = Math.floor((dayNumber(night.day) - firstDay) / range.step);
-			if (slot < 0) continue;
-			const group = groups.get(slot);
-			if (group) group.push(night);
-			else groups.set(slot, [night]);
-		}
-		return [...groups].map(([slot, group]) => ({
+		const slotOf = ({ day }: Night) => Math.floor((dayNumber(day) - firstDay) / range.step);
+		const inRange = nights.filter((night) => slotOf(night) >= 0);
+		return [...Map.groupBy(inRange, slotOf)].map(([slot, group]) => ({
 			slot,
 			day: firstDay + slot * range.step,
-			minutes: group.reduce((sum, n) => sum + n.minutes, 0) / group.length,
-			quality: group.reduce((sum, n) => sum + n.quality, 0) / group.length
+			...averageRest(group)
 		}));
 	});
-	const selected = $derived(selectedIndex === null ? undefined : points[selectedIndex]);
+	const selected = $derived(selection.index === undefined ? undefined : points[selection.index]);
 	const shown = $derived(selected ?? points.at(-1));
 
 	const topHour = $derived(
 		Math.max(8, Math.ceil(Math.max(minMinutes, ...points.map((p) => p.minutes)) / 120) * 2)
 	);
-	const hourTicks = $derived(
-		Array.from({ length: Math.floor(topHour / (topHour > 12 ? 4 : 2)) + 1 }, (_, i) =>
-			topHour > 12 ? i * 4 : i * 2
-		)
-	);
+	const hourTicks = $derived.by(() => {
+		const step = topHour > 12 ? 4 : 2;
+		return Array.from({ length: Math.floor(topHour / step) + 1 }, (_, i) => i * step);
+	});
 	const dayTicks = $derived.by(() => {
 		const count = width < 480 ? 3 : 5;
 		return Array.from({ length: count }, (_, i) =>
@@ -87,26 +81,6 @@
 	}
 
 	const line = $derived(points.map((p) => `${center(p.slot)},${yQuality(p.quality)}`).join(' '));
-
-	function selectNearest(event: PointerEvent & { currentTarget: SVGSVGElement }) {
-		const pointer = event.clientX - event.currentTarget.getBoundingClientRect().left;
-		let nearest = 0;
-		points.forEach((p, i) => {
-			const best = points[nearest];
-			if (best && Math.abs(center(p.slot) - pointer) < Math.abs(center(best.slot) - pointer)) {
-				nearest = i;
-			}
-		});
-		selectedIndex = nearest;
-	}
-
-	function moveSelection(event: KeyboardEvent) {
-		const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-		if (step === undefined) return;
-		event.preventDefault();
-		const from = selectedIndex ?? points.length - 1;
-		selectedIndex = Math.max(0, Math.min(points.length - 1, from + step));
-	}
 </script>
 
 <div class="ranges" role="group" aria-label="Periodo">
@@ -115,7 +89,7 @@
 			aria-pressed={range === option}
 			onclick={() => {
 				range = option;
-				selectedIndex = null;
+				selection.clear();
 			}}
 		>
 			{option.label}
@@ -145,11 +119,11 @@
 			role="img"
 			aria-label="Ore di sonno e soddisfazione nel tempo. Usa le frecce sinistra e destra per leggere ogni valore."
 			tabindex="0"
-			onpointerdown={selectNearest}
-			onpointermove={selectNearest}
-			onpointerleave={() => (selectedIndex = null)}
-			onkeydown={moveSelection}
-			onblur={() => (selectedIndex = null)}
+			onpointerdown={selection.point}
+			onpointermove={selection.point}
+			onpointerleave={selection.clear}
+			onkeydown={selection.move}
+			onblur={selection.clear}
 		>
 			{#each hourTicks as tick (tick)}
 				{const y = $derived(yHours(tick * 60))}
@@ -303,10 +277,8 @@
 		flex-wrap: wrap;
 		gap: 0.25rem 1.25rem;
 		margin: 1rem 0 0;
-		padding: 0;
 		color: var(--text-muted);
 		font-size: 0.875rem;
-		list-style: none;
 	}
 
 	li {

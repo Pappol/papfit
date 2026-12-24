@@ -1,48 +1,25 @@
 <script lang="ts">
-	import {
-		getDietPlan,
-		getNextDays,
-		swapMeal,
-		type Day,
-		type DietPlan,
-		type MealKind,
-		type PlannedMeal
-	} from '#lib/api.ts';
-	import { addDays, formatDay, today, WEEKDAYS, weekdayIndex } from '#lib/format.ts';
+	import { getDietPlan, getNextDays, swapMeal, type PlannedMeal } from '#lib/api.ts';
+	import { addDays, formatDay, formatDayName, today } from '#lib/format.ts';
 	import Icon from '#lib/Icon.svelte';
 	import LinkRow from '#lib/LinkRow.svelte';
 	import MealList from '#lib/MealList.svelte';
 	import Problem from '#lib/Problem.svelte';
 	import { isOutdated } from '#lib/plans.ts';
-	import { Task } from '#lib/task.svelte.ts';
+	import { View } from '#lib/view.svelte.ts';
 
-	let diet = $state.raw<DietPlan>();
-	let days = $state.raw<(Day & { day: string })[]>([]);
-	const task = new Task();
+	const view = new View(async () => {
+		const first = today();
+		const [diet, next] = await Promise.all([getDietPlan(), getNextDays(first)]);
+		return { diet, days: next.map((data, i) => ({ ...data, day: addDays(first, i) })) };
+	});
+	const { task } = view;
+	const diet = $derived(view.data?.diet);
+	const days = $derived(view.data?.days ?? []);
 	/** Today and tomorrow are what the user cooks or shops for next. */
 	const OPEN_DAYS = 2;
 	/** The days that the user opened or closed. */
 	let opened = $state<Record<string, boolean>>({});
-
-	async function refresh() {
-		const first = today();
-		const [plan, next] = await Promise.all([getDietPlan(), getNextDays(first)]);
-		diet = plan;
-		days = next.map((data, i) => ({ ...data, day: addDays(first, i) }));
-	}
-
-	/** Saves a change. A second tap has to wait for the first. */
-	function swap(day: string, meal: MealKind, name: string | null) {
-		if (task.busy) return;
-		task.run(async () => {
-			await swapMeal(day, meal, name);
-			await refresh();
-		});
-	}
-
-	function refreshWhenVisible() {
-		if (document.visibilityState === 'visible') task.refresh(refresh);
-	}
 
 	/** Breakfasts and snacks repeat, so lunch and dinner tell the days apart. */
 	const mainDishes = (meals: PlannedMeal[]) =>
@@ -50,11 +27,7 @@
 			.filter(({ meal }) => meal === 'lunch' || meal === 'dinner')
 			.map(({ name }) => name)
 			.join(' · ');
-
-	task.run(refresh);
 </script>
-
-<svelte:document onvisibilitychange={refreshWhenVisible} />
 
 <svelte:head><title>Piano pasti · Papfit</title></svelte:head>
 
@@ -75,14 +48,19 @@
 		>
 			<summary>
 				<h2>
-					{['Oggi', 'Domani'][i] ?? WEEKDAYS[weekdayIndex(day)]}
+					{formatDayName(day)}
 					<small class="muted">{formatDay(day, { day: 'numeric', month: 'short' })}</small>
 				</h2>
 				<Icon name="down" size={16} />
 				<span class="dishes muted">{mainDishes(meals)}</span>
 			</summary>
 			<div class="meals">
-				<MealList {day} {meals} busy={task.busy} onswap={(meal, name) => swap(day, meal, name)} />
+				<MealList
+					{day}
+					{meals}
+					busy={view.busy}
+					onswap={(meal, name) => view.save(() => swapMeal(day, meal, name))}
+				/>
 			</div>
 		</details>
 	{/each}

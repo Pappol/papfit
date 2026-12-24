@@ -1,42 +1,17 @@
 <script lang="ts">
-	import {
-		getTrainingPlan,
-		startTrainingPlan,
-		undoTrainingPlan,
-		type TrainingStatus
-	} from '#lib/api.ts';
+	import { getTrainingPlan, startTrainingPlan, undoTrainingPlan } from '#lib/api.ts';
 	import AiReason from '#lib/AiReason.svelte';
 	import { today } from '#lib/format.ts';
 	import Problem from '#lib/Problem.svelte';
 	import { isNewSeason } from '#lib/plans.ts';
-	import { Task } from '#lib/task.svelte.ts';
+	import { View } from '#lib/view.svelte.ts';
 
-	let training = $state.raw<TrainingStatus>();
-	const task = new Task();
+	const view = new View(getTrainingPlan);
+	const { task } = view;
+	const training = $derived(view.data);
 
-	async function refresh() {
-		training = await getTrainingPlan();
-	}
-
-	/** Saves a change. A second tap has to wait for the first. */
-	function save(change: () => Promise<void>) {
-		if (task.busy) return;
-		task.run(async () => {
-			await change();
-			await refresh();
-		});
-	}
-
-	const start = (level: number) => save(() => startTrainingPlan(today(), level));
-
-	function refreshWhenVisible() {
-		if (document.visibilityState === 'visible') task.refresh(refresh);
-	}
-
-	task.run(refresh);
+	const start = (level: number) => view.save(() => startTrainingPlan(today(), level));
 </script>
-
-<svelte:document onvisibilitychange={refreshWhenVisible} />
 
 <svelte:head><title>Piano attività · Papfit</title></svelte:head>
 
@@ -50,8 +25,8 @@
 	{#if plan?.reason}
 		<AiReason
 			{plan}
-			busy={task.busy}
-			onundo={() => save(() => undoTrainingPlan(today()))}
+			busy={view.busy}
+			onundo={() => view.save(() => undoTrainingPlan(today(), plan.id))}
 			onstandard={() => start(plan.level)}
 		/>
 	{:else if plan}
@@ -64,25 +39,25 @@
 						? 'È la stagione giusta per la bici.'
 						: 'Con il freddo, le camminate prendono il posto della bici.'}
 				</p>
-				<button class="primary" disabled={task.busy} onclick={() => start(level)}>
+				<button class="primary" disabled={view.busy} onclick={() => start(level)}>
 					Aggiorna il piano
 				</button>
 			{:else if suggested}
 				<p>
 					Nelle ultime due settimane hai completato quasi tutto il piano. Puoi fare un po' di più.
 				</p>
-				<button class="primary" disabled={task.busy} onclick={() => start(suggested)}>
+				<button class="primary" disabled={view.busy} onclick={() => start(suggested)}>
 					Passa al livello {suggested}
 				</button>
 			{/if}
 			<div class="level">
 				{#if level > 1}
-					<button class="quiet" disabled={task.busy} onclick={() => start(level - 1)}>
+					<button class="quiet" disabled={view.busy} onclick={() => start(level - 1)}>
 						Più leggero
 					</button>
 				{/if}
 				{#if level < levels && (newSeason || !suggested)}
-					<button class="quiet" disabled={task.busy} onclick={() => start(level + 1)}>
+					<button class="quiet" disabled={view.busy} onclick={() => start(level + 1)}>
 						Più impegnativo
 					</button>
 				{/if}
@@ -100,7 +75,7 @@
 			In caso di dolore al petto, problemi al cuore o alle articolazioni, chiedi prima al medico.
 		</p>
 		{#if !plan}
-			<button class="primary" disabled={task.busy} onclick={() => start(1)}>
+			<button class="primary" disabled={view.busy} onclick={() => start(1)}>
 				Inizia il piano attività
 			</button>
 		{/if}

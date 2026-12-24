@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { getPatterns, type Pattern, type Patterns } from '#lib/api.ts';
+	import { getPatterns, type Pattern } from '#lib/api.ts';
 	import { formatDuration, formatKcal, formatNumber, today } from '#lib/format.ts';
 	import Icon from '#lib/Icon.svelte';
 	import Problem from '#lib/Problem.svelte';
-	import { Task } from '#lib/task.svelte.ts';
+	import { View } from '#lib/view.svelte.ts';
 
 	type Wording = {
 		name: string;
@@ -18,8 +18,9 @@
 		max?: number;
 	};
 
-	let loaded = $state.raw<Patterns>();
-	const task = new Task();
+	const view = new View(() => getPatterns(today()));
+	const { task } = view;
+	const loaded = $derived(view.data);
 
 	const shortNight = $derived(`Notte sotto ${formatDuration(loaded?.min_sleep_minutes ?? 0)}`);
 	const wordings: Record<Pattern['question'], Wording> = $derived({
@@ -77,20 +78,7 @@
 	const different = $derived(answered('different'));
 	const unclear = $derived(answered('unclear'));
 	const tooFew = $derived(answered('too_few_days'));
-
-	const refresh = async () => {
-		loaded = await getPatterns(today());
-	};
-
-	// iOS keeps a Home Screen app in memory, so refresh when it comes back into view.
-	function refreshWhenVisible() {
-		if (document.visibilityState === 'visible') task.refresh(refresh);
-	}
-
-	task.run(refresh);
 </script>
-
-<svelte:document onvisibilitychange={refreshWhenVisible} />
 
 <svelte:head><title>Abitudini · Papfit</title></svelte:head>
 
@@ -221,12 +209,6 @@
 	.without {
 		background: var(--subtle);
 		box-shadow: inset 0 0 0 1px var(--control);
-	}
-
-	ul {
-		margin: 0;
-		padding: 0;
-		list-style: none;
 	}
 
 	li {

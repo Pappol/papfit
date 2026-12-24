@@ -33,7 +33,8 @@ Anthropic's or Claude's name or logo in the interface.
   Searching a food is always open, because it is the quickest way to log an extra without knowing its calories.
   Usual extras are outlined buttons that wrap, because each one adds itself with a single tap. Forms that are
   not needed on every visit open from a button. Never move what was just tapped.
-- **Errors:** requests of a page go through `Task`, and `Problem` shows what failed and tries it again.
+- **Errors:** a page loads and saves through `View`, or `Task` where that does not fit, and `Problem` shows what
+  failed and tries it again. A form uses `Form` and shows what is wrong below itself.
 - **Motion:** only in answer to a tap, under 250 ms, and off when the device asks for less motion.
 - **Words:** name things as the user does, say what happened and what to do next. No filler.
 - **Italian:** all visible text is Italian, written where it is used, and addresses the user as "tu". Avoid

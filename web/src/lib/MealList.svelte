@@ -19,15 +19,11 @@
 		onlog?: (meal: MealKind, status: MealStatus | null) => void;
 		onswap: (meal: MealKind, name: string | null) => void;
 	} = $props();
-
-	/** The meals that the user opened or closed. */
-	let opened = $state<Partial<Record<MealKind, boolean>>>({});
 </script>
 
-<ul class="meals">
+<ul>
 	{#each meals as planned (planned.meal)}
 		{const { meal, name, kcal, items, status } = $derived(planned)}
-		{const open = $derived(opened[meal] ?? false)}
 		<li>
 			<LogRow
 				{name}
@@ -35,11 +31,9 @@
 					? `, ${formatStatus(meal, status)}`
 					: ''}"
 				status={status === 'eaten' ? 'done' : status}
-				{open}
 				{busy}
 				doneLabel="Mangiato"
 				skipLabel="Salta questo pasto"
-				ontoggle={() => (opened[meal] = !open)}
 				onlog={onlog && ((status) => onlog(meal, status === 'done' ? 'eaten' : status))}
 			>
 				{#snippet children(skip)}
@@ -56,12 +50,6 @@
 </ul>
 
 <style>
-	.meals {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-
 	li + li {
 		border-top: 1px solid var(--border);
 	}

@@ -140,12 +140,6 @@
 		font-size: 0.9375rem;
 	}
 
-	ul {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-
 	li {
 		padding-block: 0.375rem;
 	}

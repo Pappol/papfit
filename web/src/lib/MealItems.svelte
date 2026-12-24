@@ -15,9 +15,6 @@
 		display: grid;
 		grid-template-columns: minmax(3.25rem, max-content) 1fr;
 		gap: 0.375rem 1rem;
-		margin: 0;
-		padding: 0;
-		list-style: none;
 	}
 
 	li {

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { WeighIn } from '#lib/api.ts';
 	import { dayNumber, formatDate, formatDay, formatKg, formatNumber } from '#lib/format.ts';
+	import { Selection } from '#lib/selection.svelte.ts';
 
 	let { weighIns, targetKg }: { weighIns: WeighIn[]; targetKg: number | null } = $props();
 
@@ -15,14 +16,14 @@
 	let width = $state(0);
 	const height = $derived(width < 640 ? 260 : 360);
 	let rangeDays = $state(91);
-	let selectedIndex = $state<number | null>(null);
+	const selection = new Selection(() => points.map((p) => x(p.x)));
 
 	const points = $derived.by(() => {
 		const all = weighIns.map((w) => ({ ...w, x: dayNumber(w.day) }));
 		const last = all.at(-1)?.x ?? 0;
 		return all.filter((p) => last - p.x <= rangeDays);
 	});
-	const selected = $derived(selectedIndex === null ? undefined : points[selectedIndex]);
+	const selected = $derived(selection.index === undefined ? undefined : points[selection.index]);
 	const shown = $derived(selected ?? points.at(-1));
 
 	const xDomain = $derived.by(() => {
@@ -45,10 +46,9 @@
 	const xTicks = $derived.by(() => {
 		const [first = 0, last = 0] = xDomain;
 		const count = Math.min(width < 480 ? 3 : 5, last - first + 1);
-		const ticks = Array.from({ length: count }, (_, i) =>
+		return Array.from({ length: count }, (_, i) =>
 			Math.round(first + ((last - first) * i) / (count - 1))
 		);
-		return [...new Set(ticks)];
 	});
 
 	const x = (day: number) => {
@@ -64,32 +64,17 @@
 	};
 
 	const line = $derived(points.map((p) => `${x(p.x)},${y(p.trend_kg)}`).join(' '));
-	const targetVisible = $derived(
+	/** Missing without a goal, and where the goal is off the scale. */
+	const target = $derived(
 		targetKg !== null && targetKg >= (yTicks[0] ?? 0) && targetKg <= (yTicks.at(-1) ?? 0)
+			? targetKg
+			: null
 	);
 	const tickFormat = $derived<Intl.DateTimeFormatOptions>(
 		(xDomain[1] ?? 0) - (xDomain[0] ?? 0) > 300
 			? { month: 'short', year: '2-digit' }
 			: { day: 'numeric', month: 'short' }
 	);
-
-	function selectNearest(event: PointerEvent & { currentTarget: SVGSVGElement }) {
-		const pointer = event.clientX - event.currentTarget.getBoundingClientRect().left;
-		let nearest = 0;
-		points.forEach((p, i) => {
-			const best = points[nearest];
-			if (best && Math.abs(x(p.x) - pointer) < Math.abs(x(best.x) - pointer)) nearest = i;
-		});
-		selectedIndex = nearest;
-	}
-
-	function moveSelection(event: KeyboardEvent) {
-		const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-		if (step === undefined) return;
-		event.preventDefault();
-		const from = selectedIndex ?? points.length - 1;
-		selectedIndex = Math.min(points.length - 1, Math.max(0, from + step));
-	}
 </script>
 
 <div class="ranges" role="group" aria-label="Periodo">
@@ -98,7 +83,7 @@
 			aria-pressed={rangeDays === range.days}
 			onclick={() => {
 				rangeDays = range.days;
-				selectedIndex = null;
+				selection.clear();
 			}}
 		>
 			{range.label}
@@ -124,11 +109,11 @@
 			role="img"
 			aria-label="Peso nel tempo. Usa le frecce sinistra e destra per leggere ogni giorno."
 			tabindex="0"
-			onpointerdown={selectNearest}
-			onpointermove={selectNearest}
-			onpointerleave={() => (selectedIndex = null)}
-			onkeydown={moveSelection}
-			onblur={() => (selectedIndex = null)}
+			onpointerdown={selection.point}
+			onpointermove={selection.point}
+			onpointerleave={selection.clear}
+			onkeydown={selection.move}
+			onblur={selection.clear}
 		>
 			{#each yTicks as tick (tick)}
 				<line class="grid" x1={MARGIN.left} x2={width - MARGIN.right} y1={y(tick)} y2={y(tick)} />
@@ -144,13 +129,13 @@
 				</text>
 			{/each}
 
-			{#if targetVisible && targetKg !== null}
+			{#if target !== null}
 				<line
 					class="goal"
 					x1={MARGIN.left}
 					x2={width - MARGIN.right}
-					y1={y(targetKg)}
-					y2={y(targetKg)}
+					y1={y(target)}
+					y2={y(target)}
 				/>
 			{/if}
 			{#if points.length <= 100}
@@ -159,9 +144,9 @@
 				{/each}
 			{/if}
 			<polyline points={line} />
-			{#if targetVisible && targetKg !== null}
-				<text class="goal" x={MARGIN.left} y={y(targetKg) - 8}>
-					Obiettivo {formatKg(targetKg)} kg
+			{#if target !== null}
+				<text class="goal" x={MARGIN.left} y={y(target) - 8}>
+					Obiettivo {formatKg(target)} kg
 				</text>
 			{/if}
 

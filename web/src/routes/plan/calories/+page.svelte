@@ -1,54 +1,24 @@
 <script lang="ts">
-	import {
-		getDietPlan,
-		startStandardPlan,
-		undoDietPlan,
-		type Body,
-		type DietPlan
-	} from '#lib/api.ts';
+	import { getDietPlan, startStandardPlan, undoDietPlan } from '#lib/api.ts';
 	import AiReason from '#lib/AiReason.svelte';
 	import BodyForm from '#lib/BodyForm.svelte';
-	import { ACTIVITY_NAMES, formatKcal, formatNumber, today } from '#lib/format.ts';
+	import { ACTIVITY_NAMES, formatKcal, formatNumber, SEX_NAMES, today } from '#lib/format.ts';
 	import Problem from '#lib/Problem.svelte';
 	import { isOutdated } from '#lib/plans.ts';
-	import { Task } from '#lib/task.svelte.ts';
+	import { View } from '#lib/view.svelte.ts';
 
-	let diet = $state.raw<DietPlan>();
+	const view = new View(getDietPlan);
+	const { task } = view;
+	const diet = $derived(view.data);
 	let editingBody = $state(false);
-	const task = new Task();
 
-	const SEX_NAMES: Record<Body['sex'], string> = { female: 'Femmina', male: 'Maschio' };
-
-	async function refresh() {
-		diet = await getDietPlan();
-	}
-
-	/** Saves a change. A second tap has to wait for the first. */
-	function save(change: () => Promise<void>) {
-		if (task.busy) return;
-		task.run(async () => {
-			await change();
-			await refresh();
-		});
-	}
-
-	const start = () => save(() => startStandardPlan(today()));
-
-	const undo = () => save(() => undoDietPlan(today()));
-
-	function refreshWhenVisible() {
-		if (document.visibilityState === 'visible') task.refresh(refresh);
-	}
+	const start = () => view.save(() => startStandardPlan(today()));
 
 	async function bodySaved() {
-		await task.run(refresh);
+		await view.load();
 		editingBody = false;
 	}
-
-	task.run(refresh);
 </script>
-
-<svelte:document onvisibilitychange={refreshWhenVisible} />
 
 <svelte:head><title>Calorie · Papfit</title></svelte:head>
 
@@ -95,7 +65,7 @@
 						calorie.
 					</p>
 				{/if}
-				<button class="primary" disabled={task.busy} onclick={start}>
+				<button class="primary" disabled={view.busy} onclick={start}>
 					{plan ? 'Adatta il piano' : 'Inizia il piano standard'}
 				</button>
 			</div>
@@ -103,7 +73,12 @@
 	</section>
 
 	{#if plan?.reason}
-		<AiReason {plan} busy={task.busy} onundo={undo} onstandard={start} />
+		<AiReason
+			{plan}
+			busy={view.busy}
+			onundo={() => view.save(() => undoDietPlan(today(), plan.id))}
+			onstandard={start}
+		/>
 	{/if}
 
 	<section>

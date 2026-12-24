@@ -1,40 +1,56 @@
 import { errorMessage } from '#lib/api.ts';
 
-type Action = () => Promise<void>;
+export type Action = () => Promise<void>;
 
-/** Runs the requests of a page, and remembers the one that failed so that it can be tried again. */
+type Failure = { action: Action; message: string; order: number };
+
+/** Runs the requests of a page, and remembers those that failed so that they can be tried again. */
 export class Task {
 	#running = $state(0);
-	#failed = $state.raw<{ action: Action; message: string }>();
+	/** The last failure of each key. */
+	#failed = $state.raw<ReadonlyMap<string, Failure>>(new Map());
+	#started = 0;
 
 	get busy() {
 		return this.#running > 0;
 	}
 
 	get error() {
-		return this.#failed?.message ?? '';
+		return [...this.#failed.values()].at(-1)?.message ?? '';
 	}
 
-	async run(action: Action) {
+	/** Actions with different keys are separate, so that one that works does not hide another's failure. */
+	async run(action: Action, key = '') {
+		const order = ++this.#started;
 		this.#running++;
 		try {
 			await action();
-			this.#failed = undefined;
+			// A slow answer says nothing about what failed after it was asked for.
+			if ((this.#failed.get(key)?.order ?? order) < order) this.#set(key);
 		} catch (problem) {
-			this.#failed = { action, message: errorMessage(problem) };
+			this.#set(key, { action, message: errorMessage(problem), order });
 		} finally {
 			this.#running--;
 		}
 	}
 
-	/** Loads again in the background, without hiding that something else still has to be saved. */
-	async refresh(load: Action) {
-		if (!this.#failed || this.#failed.action === load) await this.run(load);
+	#set(key: string, failure?: Failure) {
+		const failed = new Map(this.#failed);
+		failed.delete(key);
+		if (failure) failed.set(key, failure);
+		this.#failed = failed;
 	}
 
-	retry = () => this.#failed && this.run(this.#failed.action);
+	/** Loads again in the background, without hiding that something else still has to be saved. */
+	async refresh(load: Action) {
+		if ([...this.#failed.values()].every(({ action }) => action === load)) await this.run(load);
+	}
+
+	retry = () => {
+		for (const [key, { action }] of this.#failed) this.run(action, key);
+	};
 
 	clear() {
-		this.#failed = undefined;
+		this.#failed = new Map();
 	}
 }

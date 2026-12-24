@@ -5,11 +5,12 @@
 		getDay,
 		getQuickExtras,
 		logMeal,
+		newKey,
 		swapMeal,
 		type Extra,
 		type QuickExtra
 	} from '#lib/api.ts';
-	import { DayView } from '#lib/day.svelte.ts';
+	import { dayView } from '#lib/day.svelte.ts';
 	import DayHeader from '#lib/DayHeader.svelte';
 	import ExtraForm from '#lib/ExtraForm.svelte';
 	import FoodSearch from '#lib/FoodSearch.svelte';
@@ -19,8 +20,10 @@
 	import Problem from '#lib/Problem.svelte';
 	import QuickExtras from '#lib/QuickExtras.svelte';
 
-	const view = new DayView(getDay);
+	const view = dayView(getDay);
 	const { task, save } = view;
+	const day = $derived(view.key);
+
 	/** The last deleted extra, to be able to put it back on its day. */
 	let deleted = $state.raw<{ day: string; extra: Extra }>();
 	/** Loaded once a visit, because buttons that move after a tap make the next tap miss. */
@@ -33,7 +36,10 @@
 		addingExtra = false;
 	}
 
-	const add = ({ name, kcal }: QuickExtra) => save((day) => addExtra(day, name, kcal));
+	function add({ name, kcal }: QuickExtra) {
+		const key = newKey();
+		save((day) => addExtra(day, name, kcal, key));
+	}
 
 	const remove = (extra: Extra) =>
 		save(async (day) => {
@@ -41,11 +47,13 @@
 			deleted = { day, extra };
 		});
 
-	const putBack = (extra: Extra) =>
+	function putBack(extra: Extra) {
+		const key = newKey();
 		save(async (day) => {
-			await addExtra(day, extra.name ?? '', extra.kcal);
+			await addExtra(day, extra.name ?? '', extra.kcal, key);
 			deleted = undefined;
 		});
+	}
 
 	// Without them, the form still works.
 	getQuickExtras().then(
@@ -54,15 +62,13 @@
 	);
 </script>
 
-<svelte:document onvisibilitychange={() => view.visited()} />
-
 <div class="narrow">
-	<DayHeader day={view.day} title="Cibo" />
+	<DayHeader {day} title="Cibo" />
 
 	<Problem {task} />
 
-	{#if view.loaded && view.isCurrent}
-		{const { day, data } = $derived(view.loaded)}
+	{#if view.data}
+		{const data = $derived(view.data)}
 		{#if data.target_kcal !== null}
 			{const [kcal, words] = $derived(formatLeft(data))}
 			<p class="figure">{kcal} <small>{words}</small></p>
@@ -78,15 +84,13 @@
 		{#if data.meals.length}
 			<section>
 				<h2>Pasti</h2>
-				{#key day}
-					<MealList
-						{day}
-						meals={data.meals}
-						busy={task.busy}
-						onlog={(meal, status) => save((day) => logMeal(day, meal, status))}
-						onswap={(meal, name) => save((day) => swapMeal(day, meal, name))}
-					/>
-				{/key}
+				<MealList
+					{day}
+					meals={data.meals}
+					busy={view.busy}
+					onlog={(meal, status) => save((day) => logMeal(day, meal, status))}
+					onswap={(meal, name) => save((day) => swapMeal(day, meal, name))}
+				/>
 			</section>
 		{/if}
 
@@ -101,7 +105,7 @@
 							<button
 								class="quiet"
 								aria-label="Elimina {extra.name ?? 'extra'}, {formatKcal(extra.kcal)}"
-								aria-disabled={task.busy}
+								aria-disabled={view.busy}
 								onclick={() => remove(extra)}
 							>
 								Elimina
@@ -115,18 +119,16 @@
 					{const { extra } = $derived(deleted)}
 					<p class="deleted muted">
 						Hai eliminato: {extra.name ?? 'extra'}, {formatKcal(extra.kcal)}.
-						<button class="quiet" aria-disabled={task.busy} onclick={() => putBack(extra)}>
+						<button class="quiet" aria-disabled={view.busy} onclick={() => putBack(extra)}>
 							Annulla
 						</button>
 					</p>
 				{/if}
 			</div>
-			{#key day}
-				<FoodSearch busy={task.busy} onadd={add} />
-			{/key}
+			<FoodSearch busy={view.busy} onadd={add} />
 			<QuickExtras
 				extras={quickExtras}
-				busy={task.busy}
+				busy={view.busy}
 				open={addingExtra}
 				onadd={add}
 				ontoggle={() => (addingExtra = !addingExtra)}
@@ -153,9 +155,7 @@
 	}
 
 	ul {
-		margin: 0 0 1rem;
-		padding: 0;
-		list-style: none;
+		margin-bottom: 1rem;
 	}
 
 	li {
