@@ -16,13 +16,14 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     AppState,
+    dates::{check_not_future, monday_of, utc_today},
     diet::{self, Body, Extra, Meal, Needs, PlannedMeal, Status},
-    error::{ApiError, ErrorBody},
+    error::{ApiError, ErrorBody, check_range},
     report::{self, Report},
     sleep::{self, Night},
     standard_training,
     training::{self, TrainingDay, TrainingPlan, Workout},
-    weight::{self, Weight, check_not_future, utc_today},
+    weight::{self, Weight},
 };
 
 /// About 0.7 kg a week.
@@ -178,9 +179,9 @@ async fn get_context(
     Query(Period { weeks }): Query<Period>,
 ) -> Result<Json<Context>, ApiError> {
     let pool = &state.pool;
-    weight::check_range("Periodo", weeks as f64, 1.0, 12.0, "settimane")?;
+    check_range("Periodo", weeks as f64, 1.0, 12.0, "settimane")?;
     let today = utc_today();
-    let monday = training::monday_of(today)?;
+    let monday = monday_of(today)?;
     let first = monday - (7 * (weeks - 1)).days();
 
     let mut reports = Vec::new();
@@ -189,9 +190,10 @@ async fn get_context(
         reports.push(report::load(pool, sunday.min(today)).await?);
     }
     let nights = sleep::load_nights(pool, first, today).await?;
+    let meals = diet::load_days(pool, first, today).await?;
+    let workouts = training::load_days(pool, first, today).await?;
     let mut days = Vec::new();
-    for day in first.series(1.day()).take_while(|day| *day <= today) {
-        let diet = diet::load_day(pool, day).await?;
+    for (diet, training) in meals.into_iter().zip(workouts) {
         days.push(LoggedDay {
             target_kcal: diet.target_kcal,
             eaten_kcal: diet.eaten_kcal,
@@ -207,8 +209,8 @@ async fn get_context(
                 })
                 .collect(),
             extras: diet.extras,
-            training: training::load_day(pool, day).await?,
-            sleep: nights.iter().find(|night| night.day == day).copied(),
+            sleep: nights.iter().find(|n| n.day == training.day).copied(),
+            training,
         });
     }
     let mut weight = weight::load(pool).await?;

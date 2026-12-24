@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 use axum::{
     Json,
     extract::{Path, State},
@@ -22,12 +22,15 @@ use crate::{
     AppState, diet,
     error::{ApiError, ErrorBody},
     push::{self, Delivery, Device, Message},
+    settings,
 };
 
 const TIMEZONE_SETTING: &str = "timezone";
 const TIME_FORMAT: &str = "%H:%M";
 /// After this long a missed reminder is skipped, for example when the Pi was off.
 const LATE_LIMIT: SignedDuration = SignedDuration::from_hours(1);
+/// Shorter than the 10 seconds the web app waits, so that it can show what went wrong.
+const TEST_LIMIT: Duration = Duration::from_secs(8);
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -48,31 +51,32 @@ enum Kind {
 }
 
 impl Kind {
-    fn message(self) -> Message<'static> {
+    /// Pages about one day name it, because the user may only tap the reminder after midnight.
+    fn message(self, day: Date) -> Message {
         // The text shows on the lock screen, so it must not contain any numbers.
         match self {
             Self::LogMeals => Message {
                 title: "Segna i tuoi pasti",
                 body: "Spunta quello che hai mangiato oggi e aggiungi gli extra.",
-                page: "/day/food",
+                page: format!("/day/food?day={day}"),
                 valid_for: Duration::from_secs(3 * 60 * 60),
             },
             Self::LogSleep => Message {
                 title: "Com'è andata la notte?",
                 body: "Segna quanto e come hai dormito.",
-                page: "/day/sleep",
+                page: format!("/day/sleep?day={day}"),
                 valid_for: Duration::from_secs(4 * 60 * 60),
             },
             Self::WeeklyReport => Message {
                 title: "Il tuo report settimanale",
                 body: "Guarda com'è andata la settimana.",
-                page: "/report",
+                page: "/report".into(),
                 valid_for: Duration::from_secs(24 * 60 * 60),
             },
             Self::WeighIn => Message {
                 title: "È ora di pesarsi",
                 body: "Sali sulla bilancia e inserisci il tuo peso.",
-                page: "/weight",
+                page: "/weight".into(),
                 valid_for: Duration::from_secs(4 * 60 * 60),
             },
         }
@@ -81,7 +85,7 @@ impl Kind {
     /// Whether the user already did what the reminder is about.
     async fn is_done(self, pool: &SqlitePool, day: Date) -> Result<bool, sqlx::Error> {
         match self {
-            Self::LogMeals => diet::is_day_logged(pool, day).await,
+            Self::LogMeals => Ok(diet::load_day(pool, day).await?.is_logged()),
             Self::LogSleep => {
                 sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sleep WHERE day = ?)")
                     .bind(day.to_string())
@@ -127,12 +131,8 @@ pub async fn run(pool: SqlitePool) {
 }
 
 pub async fn send_due(pool: &SqlitePool, now: Timestamp) -> Result<()> {
-    let timezone: Option<String> = sqlx::query_scalar("SELECT value FROM setting WHERE key = ?")
-        .bind(TIMEZONE_SETTING)
-        .fetch_optional(pool)
-        .await?;
     // The first device to turn on notifications sets the time zone.
-    let Some(timezone) = timezone else {
+    let Some(timezone) = settings::load(pool, TIMEZONE_SETTING).await? else {
         return Ok(());
     };
     let now = now.to_zoned_datetime(TimeZone::get(&timezone)?);
@@ -152,7 +152,7 @@ pub async fn send_due(pool: &SqlitePool, now: Timestamp) -> Result<()> {
             continue;
         }
         // Without any success it is tried again in a minute.
-        if send_to_all(pool, &reminder.kind.message()).await? {
+        if send_to_all(pool, &reminder.kind.message(now.date())).await? {
             sqlx::query("UPDATE reminder SET last_sent_on = ? WHERE kind = ?")
                 .bind(&today)
                 .bind(reminder.kind)
@@ -164,7 +164,7 @@ pub async fn send_due(pool: &SqlitePool, now: Timestamp) -> Result<()> {
 }
 
 /// Returns whether at least one device got the message.
-async fn send_to_all(pool: &SqlitePool, message: &Message<'_>) -> Result<bool> {
+async fn send_to_all(pool: &SqlitePool, message: &Message) -> Result<bool> {
     let devices: Vec<Device> =
         sqlx::query_as("SELECT endpoint, p256dh, auth, app_url FROM push_device")
             .fetch_all(pool)
@@ -276,14 +276,7 @@ async fn put_device(
     .bind(device.app_url)
     .execute(&mut *transaction)
     .await?;
-    sqlx::query(
-        "INSERT INTO setting (key, value) VALUES (?, ?) \
-         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-    )
-    .bind(TIMEZONE_SETTING)
-    .bind(timezone)
-    .execute(&mut *transaction)
-    .await?;
+    settings::save(&mut *transaction, TIMEZONE_SETTING, &timezone).await?;
     transaction.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -328,10 +321,13 @@ async fn send_test(
     let message = Message {
         title: "Le notifiche di Papfit funzionano",
         body: "Questa è una prova.",
-        page: "/notifications",
+        page: "/notifications".into(),
         valid_for: Duration::from_secs(5 * 60),
     };
-    match push::send(&state.pool, &device, &message).await {
+    let sent = tokio::time::timeout(TEST_LIMIT, push::send(&state.pool, &device, &message))
+        .await
+        .unwrap_or_else(|_| Err(anyhow!("the push service did not answer in time")));
+    match sent {
         Ok(Delivery::Accepted) => Ok(StatusCode::NO_CONTENT),
         Ok(Delivery::Gone) => {
             remove_device(&state.pool, &endpoint).await?;

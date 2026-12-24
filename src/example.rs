@@ -26,11 +26,11 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    AppState, api, db, diet,
+    AppState, api,
+    dates::{monday_of, period, utc_today},
+    db, diet,
     error::{ApiError, ErrorBody},
     standard_diet,
-    training::monday_of,
-    weight::utc_today,
 };
 
 /// Tells which data an answer comes from: `own` or `example`. A program that sends it back with a
@@ -193,7 +193,7 @@ async fn fill(api: &Router, pool: &SqlitePool, today: Date) -> Result<()> {
     send(api, "PUT", "/goal", goal).await?;
     send(api, "PUT", "/body", body).await?;
 
-    for (n, day) in (0..).zip(first.series(1.day()).take_while(|day| *day <= today)) {
+    for (n, day) in (0..).zip(period(first, today)) {
         let (week, weekday) = (n / 7, n % 7);
         let is_today = day == today;
         let pick = |length: usize| n as usize % length;

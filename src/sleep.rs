@@ -13,8 +13,9 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     AppState,
-    error::{ApiError, ErrorBody},
-    weight::{check_not_future, check_range},
+    dates::{self, check_not_future},
+    error::{ApiError, ErrorBody, check_range},
+    settings,
 };
 
 const MINIMUM_SETTING: &str = "min_sleep_minutes";
@@ -125,14 +126,7 @@ async fn put_minimum(
     Json(Minimum { minutes }): Json<Minimum>,
 ) -> Result<StatusCode, ApiError> {
     check_range("Minimo", minutes as f64 / 60.0, 5.0, 12.0, "ore")?;
-    sqlx::query(
-        "INSERT INTO setting (key, value) VALUES (?, ?) \
-         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-    )
-    .bind(MINIMUM_SETTING)
-    .bind(minutes.to_string())
-    .execute(&state.pool)
-    .await?;
+    settings::save(&state.pool, MINIMUM_SETTING, &minutes.to_string()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -150,22 +144,20 @@ pub async fn load_nights(
     .fetch_all(pool)
     .await?;
     rows.into_iter()
-        .map(|(day, minutes, quality)| match day.parse() {
-            Ok(day) => Ok(Night {
-                day,
+        .map(|(day, minutes, quality)| {
+            Ok(Night {
+                day: dates::parse(&day)?,
                 rest: Rest { minutes, quality },
-            }),
-            Err(error) => Err(sqlx::Error::Decode(Box::new(error))),
+            })
         })
         .collect()
 }
 
 pub async fn load_minimum(pool: &SqlitePool) -> anyhow::Result<i64> {
-    let minutes: Option<String> = sqlx::query_scalar("SELECT value FROM setting WHERE key = ?")
-        .bind(MINIMUM_SETTING)
-        .fetch_optional(pool)
-        .await?;
-    Ok(minutes.map_or(Ok(DEFAULT_MINIMUM), |minutes| minutes.parse())?)
+    Ok(match settings::load(pool, MINIMUM_SETTING).await? {
+        Some(minutes) => minutes.parse()?,
+        None => DEFAULT_MINIMUM,
+    })
 }
 
 #[derive(Serialize, ToSchema)]
