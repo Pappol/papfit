@@ -1,6 +1,15 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { getDay, getSleep, getTrainingDay, type TrainingDay } from '#lib/api.ts';
+	import {
+		getDay,
+		getReport,
+		getSleep,
+		getTrainingDay,
+		getTrainingWeek,
+		getWeight,
+		type TrainingDay
+	} from '#lib/api.ts';
+	import Dashboard, { type Progress } from '#lib/Dashboard.svelte';
 	import { dayPath, DayView, isDay } from '#lib/day.svelte.ts';
 	import DaySection from '#lib/DaySection.svelte';
 	import {
@@ -16,13 +25,25 @@
 	import PeriodHeader from '#lib/PeriodHeader.svelte';
 	import Problem from '#lib/Problem.svelte';
 
+	/** Earlier days are opened to log something, so only today shows it. */
+	async function getProgress(day: string): Promise<Progress | undefined> {
+		if (day !== today()) return undefined;
+		const [weight, report, week] = await Promise.all([
+			getWeight(),
+			getReport(day),
+			getTrainingWeek(day)
+		]);
+		return { weight, report, week };
+	}
+
 	const view = new DayView(async (day) => {
-		const [diet, training, sleep] = await Promise.all([
+		const [diet, training, sleep, progress] = await Promise.all([
 			getDay(day),
 			getTrainingDay(day),
-			getSleep()
+			getSleep(),
+			getProgress(day)
 		]);
-		return { diet, training, night: sleep.nights.find((night) => night.day === day) };
+		return { diet, training, progress, night: sleep.nights.find((night) => night.day === day) };
 	});
 	const { task } = view;
 
@@ -37,16 +58,18 @@
 		else event.currentTarget.value = day;
 	}
 
-	/** One line for the planned activity, and one for each of the others. */
-	function activities({ planned, sessions, has_plan }: TrainingDay): string[] {
-		const lines = sessions.map(({ sport, minutes }) => `${SPORT_NAMES[sport]}, ${minutes} min`);
+	/** The planned activity, and then the others. */
+	function activities({ planned, sessions, has_plan }: TrainingDay): string {
+		const lines = sessions.map(
+			({ sport, minutes }) => `${SPORT_NAMES[sport]}, ${minutes}\u00a0min`
+		);
 		if (planned) {
 			const { name, status, minutes, done_minutes } = planned;
 			const result =
-				status === 'skipped' ? 'saltata' : `${status === 'done' ? done_minutes : minutes} min`;
+				status === 'skipped' ? 'saltata' : `${status === 'done' ? done_minutes : minutes}\u00a0min`;
 			lines.unshift(`${name}, ${result}`);
 		}
-		return lines.length ? lines : [has_plan ? 'Giorno di riposo' : 'Nessuna attività segnata'];
+		return lines.join(' · ') || (has_plan ? 'Giorno di riposo' : 'Nessuna attività segnata');
 	}
 
 	const isTrained = ({ planned, sessions }: TrainingDay) =>
@@ -78,25 +101,28 @@
 />
 
 {#if data}
-	{const { diet, training, night } = $derived(data)}
-	<div class={['sections', { stale: !view.isCurrent }]}>
-		<DaySection href={dayPath('/day/food', day)} name="Cibo">
-			{#if diet.target_kcal !== null || diet.eaten_kcal > 0}
-				{const [kcal, words] = $derived(formatLeft(diet))}
-				<p class="kcal"><b>{kcal}</b> {words}</p>
-			{:else}
-				<p>Niente di segnato</p>
-			{/if}
-			{#if diet.target_kcal !== null}
-				<Meter value={diet.eaten_kcal} max={diet.target_kcal} />
-			{/if}
-		</DaySection>
-		<DaySection href={dayPath('/day/exercise', day)} name="Attività" done={isTrained(training)}>
-			{#each activities(training) as line, i (i)}<p>{line}</p>{/each}
-		</DaySection>
-		<DaySection href={dayPath('/day/sleep', day)} name="Sonno" done={night !== undefined}>
-			<p>{night ? formatRest(night) : 'Notte non ancora segnata'}</p>
-		</DaySection>
+	{const { diet, training, night, progress } = $derived(data)}
+	<div class={{ stale: !view.isCurrent }}>
+		{#if progress}<Dashboard {progress} />{/if}
+		<div class="sections">
+			<DaySection href={dayPath('/day/food', day)} name="Cibo">
+				{#if diet.target_kcal !== null || diet.eaten_kcal > 0}
+					{const [kcal, words] = $derived(formatLeft(diet))}
+					<p class="kcal"><b>{kcal}</b> {words}</p>
+				{:else}
+					<p>Niente di segnato</p>
+				{/if}
+				{#if diet.target_kcal !== null}
+					<Meter value={diet.eaten_kcal} max={diet.target_kcal} />
+				{/if}
+			</DaySection>
+			<DaySection href={dayPath('/day/exercise', day)} name="Attività" done={isTrained(training)}>
+				<p class="activities">{activities(training)}</p>
+			</DaySection>
+			<DaySection href={dayPath('/day/sleep', day)} name="Sonno" done={night !== undefined}>
+				<p>{night ? formatRest(night) : 'Notte non ancora segnata'}</p>
+			</DaySection>
+		</div>
 	</div>
 {:else if !task.error}
 	<p class="muted">Caricamento…</p>
@@ -113,7 +139,8 @@
 	input {
 		width: auto;
 		height: 2.75rem;
-		margin: 0;
+		/* The area to tap reaches into the space below it. */
+		margin: 0 0 -1.25rem;
 		padding: 0;
 		border: 0;
 		background: none;
@@ -122,26 +149,32 @@
 
 	p {
 		margin: 0;
+		font-size: 0.9375rem;
 		color: var(--text-muted);
 	}
 
 	.kcal {
-		margin-bottom: 0.625rem;
+		margin-bottom: 0.375rem;
 	}
 
-	/* The page header is separation enough. */
+	/* A day with many activities must not push the page off the screen. */
+	.activities {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+	}
+
 	.sections > :global(:first-child) {
 		border-top: 0;
-		padding-top: 0;
 	}
 
 	b {
 		margin-right: 0.125rem;
 		color: var(--text);
-		font-size: 2rem;
+		font-size: 1.25rem;
 		font-weight: 500;
-		letter-spacing: -0.03em;
-		line-height: 1.2;
 	}
 
 	@media (min-width: 56rem) {

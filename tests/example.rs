@@ -1,5 +1,7 @@
 mod common;
 
+use std::time::Duration;
+
 use axum::http::StatusCode;
 use common::Client;
 use jiff::{Timestamp, ToSpan, civil::Date, tz::TimeZone};
@@ -129,4 +131,18 @@ async fn reminders_always_use_the_own_database() {
     client.put("/notifications/reminders/weigh_in", off).await;
     stop(&client).await;
     assert_ne!(get(&client, "/notifications").await, own);
+}
+
+#[tokio::test]
+async fn a_cancelled_request_keeps_the_example_data() {
+    let client = Client::new().await;
+    start(&client).await;
+
+    // The server drops a request when its page is closed, at whatever point it has reached.
+    let path = format!("/report/{}", today());
+    for micros in (0..10_000).step_by(100) {
+        let request = client.send("GET", &path, &[], Value::Null);
+        let _ = tokio::time::timeout(Duration::from_micros(micros), request).await;
+    }
+    get(&client, "/weight").await;
 }

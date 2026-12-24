@@ -24,8 +24,8 @@
 		display: flex;
 		align-items: center;
 		gap: 1.25rem;
-		min-height: 5rem;
-		padding-block: 1.5rem;
+		min-height: 3.25rem;
+		padding-block: 0.75rem;
 		border-top: 1px solid var(--border);
 		text-decoration: none;
 		-webkit-tap-highlight-color: transparent;
@@ -41,16 +41,16 @@
 	}
 
 	h2 {
-		margin-bottom: 0.25rem;
-		font-size: 1.375rem;
+		margin-bottom: 0;
+		font-size: 1.125rem;
 	}
 
 	.sign {
 		flex: none;
 		display: grid;
 		place-items: center;
-		width: 3rem;
-		height: 3rem;
+		width: 2.75rem;
+		height: 2.75rem;
 		border-radius: 50%;
 		background: var(--secondary);
 		color: var(--background);

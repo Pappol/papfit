@@ -81,7 +81,12 @@ pub async fn choose_data(
             Some(api) if !always_own => {
                 // The path parameters found so far would be added to those of the other router.
                 request.extensions_mut().clear();
-                api.oneshot(request).await.into_response()
+                // On its own task it finishes even if the page is closed. A cancelled query can close
+                // the only connection, and the data would be gone with it.
+                match tokio::spawn(api.oneshot(request)).await {
+                    Ok(response) => response.into_response(),
+                    Err(error) => ApiError::from(anyhow::Error::from(error)).into_response(),
+                }
             }
             _ => next.run(request).await,
         }

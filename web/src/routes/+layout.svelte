@@ -121,7 +121,7 @@
 
 	main {
 		padding-block: calc(1.5rem + env(safe-area-inset-top))
-			calc(6.5rem + env(safe-area-inset-bottom));
+			calc(5.25rem + env(safe-area-inset-bottom));
 	}
 
 	.notice {
