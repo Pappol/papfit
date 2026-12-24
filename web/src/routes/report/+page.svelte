@@ -138,12 +138,6 @@
 					formatKcal(diet.average_kcal),
 					`Obiettivo: ${formatKcal(diet.average_target_kcal)} · Giorni completi: ${diet.complete_days}`
 				)}
-			{:else if diet.planned_meals}
-				{@render section(
-					'Calorie al giorno',
-					'–',
-					'La media compare quando segni tutti i pasti di almeno un giorno.'
-				)}
 			{/if}
 			{@render section(
 				'Attività',

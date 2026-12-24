@@ -144,9 +144,9 @@
 				{/each}
 			</ul>
 			<p class="credits muted">
-				Fonti: <a href="https://naehrwertdaten.ch/it/">Banca dati svizzera dei valori nutritivi</a>
-				(USAV) e <a href="https://it.openfoodfacts.org">Open Food Facts</a>
-				(<a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>).
+				Fonti: <a href="https://naehrwertdaten.ch/it/">USAV</a>,
+				<a href="https://it.openfoodfacts.org">Open Food Facts</a>
+				(<a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>)
 			</p>
 		{/if}
 		<div role="status">

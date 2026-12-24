@@ -37,6 +37,10 @@
 <Problem {task} />
 
 {#if history?.length}
+	<p class="prose">
+		La tendenza è il peso senza gli alti e bassi di ogni giorno, dovuti soprattutto ai liquidi.
+		Guarda questa, non la singola pesata.
+	</p>
 	<div class="scroll">
 		<table class="history">
 			<thead>

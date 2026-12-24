@@ -1,4 +1,4 @@
-import type { Body, MealKind, MealStatus, Sport } from '#lib/api.ts';
+import type { Body, Day, MealKind, MealStatus, Sport } from '#lib/api.ts';
 
 const LOCALE = 'it-IT';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -69,6 +69,16 @@ export function formatDay(day: string | number, options: Intl.DateTimeFormatOpti
 
 export const formatDate = (day: string | number) => formatDay(day, { dateStyle: 'medium' });
 
+const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Oggi, Ieri or the weekday. */
+export const formatDayName = (day: string) =>
+	day === today()
+		? 'Oggi'
+		: day === addDays(today(), -1)
+			? 'Ieri'
+			: capitalise(formatDay(day, { weekday: 'long' }));
+
 /** Splits days in order into months, each with its name. */
 export function byMonth<T extends { day: string }>(entries: T[]): { name: string; entries: T[] }[] {
 	return [...Map.groupBy(entries, ({ day }) => day.slice(0, 7)).values()].map((entries) => ({
@@ -88,6 +98,17 @@ export const formatKg = (kg: number) =>
 	kg.toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export const formatKcal = (kcal: number) => `${formatNumber(Math.round(kcal))} kcal`;
+
+/** Portions are rounded, so eating exactly the plan can end slightly above the target. */
+const ROUNDING_KCAL = 50;
+
+/** The calories left on a day as a number and the words after it, or those eaten without a plan. */
+export function formatLeft({ target_kcal, eaten_kcal }: Day): [string, string] {
+	const left = target_kcal === null ? null : target_kcal - eaten_kcal;
+	if (left === null) return [formatNumber(eaten_kcal), 'kcal mangiate'];
+	if (left < 0 && left >= -ROUNDING_KCAL) return [formatNumber(eaten_kcal), 'kcal, come da piano'];
+	return [formatNumber(Math.abs(left)), left >= 0 ? 'kcal rimaste' : 'kcal in più'];
+}
 
 /** From 1 to 5. */
 export const SLEEP_QUALITIES = ['Pessimo', 'Scarso', 'Medio', 'Buono', 'Ottimo'];

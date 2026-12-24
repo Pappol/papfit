@@ -8,6 +8,7 @@
 
 	let health = $state<Health>();
 	let failed = $state(false);
+	const isFine = $derived(health?.healthy && !health.backup_overdue);
 
 	async function load() {
 		try {
@@ -43,9 +44,8 @@
 </section>
 
 <section>
-	<h2>Stato del server</h2>
-
 	{#if failed}
+		<h2>Server</h2>
 		<div role="alert">
 			<p class="danger">Il server non risponde.</p>
 			<p class="prose">
@@ -54,34 +54,47 @@
 			<button class="quiet" onclick={load}>Riprova</button>
 		</div>
 	{:else if health}
-		<dl>
-			<div class="row">
-				<dt>Database</dt>
-				<dd class={{ danger: !health.healthy }}>
-					{#if health.healthy}<Icon name="check" size={18} />{/if}
-					{health.healthy ? 'Funzionante' : 'Non leggibile'}
-				</dd>
-			</div>
-			<div class="row">
-				<dt>Ultimo backup</dt>
-				<dd class={{ danger: health.backup_overdue }}>
-					{health.last_backup_at ? formatTime(health.last_backup_at) : 'Ancora nessuno'}
-					{#if health.backup_overdue && health.last_backup_at}(in ritardo){/if}
-				</dd>
-			</div>
-			<div class="row">
-				<dt>Versione</dt>
-				<dd>{health.version}</dd>
-			</div>
-		</dl>
+		<!-- A problem has to be seen without a tap. -->
+		<details open={!isFine}>
+			<summary>
+				<h2>Server</h2>
+				<span class="muted">{isFine ? 'Tutto a posto' : 'Da controllare'}</span>
+				<Icon name="down" size={16} />
+			</summary>
+			<dl>
+				<div class="row">
+					<dt>Database</dt>
+					<dd class={{ danger: !health.healthy }}>
+						{#if health.healthy}<Icon name="check" size={18} />{/if}
+						{health.healthy ? 'Funzionante' : 'Non leggibile'}
+					</dd>
+				</div>
+				<div class="row">
+					<dt>Ultimo backup</dt>
+					<dd class={{ danger: health.backup_overdue }}>
+						{health.last_backup_at ? formatTime(health.last_backup_at) : 'Ancora nessuno'}
+						{#if health.backup_overdue && health.last_backup_at}(in ritardo){/if}
+					</dd>
+				</div>
+				<div class="row">
+					<dt>Versione</dt>
+					<dd>{health.version}</dd>
+				</div>
+			</dl>
+		</details>
 	{:else}
 		<p class="muted">Connessione…</p>
 	{/if}
 </section>
 
 <style>
-	.links > :global(* + *) {
-		border-top: 1px solid var(--border);
+	summary h2 {
+		flex: 1;
+		margin: 0;
+	}
+
+	summary .muted {
+		font-weight: 400;
 	}
 
 	dl {

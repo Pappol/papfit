@@ -137,9 +137,9 @@
 					{#if over}
 						Questa lista è finita in data {date(list.ends_on)}.
 					{:else}
-						Pasti: {date(list.starts_on)}{list.ends_on === list.starts_on
+						{date(list.starts_on)}{list.ends_on === list.starts_on
 							? ''
-							: ` – ${date(list.ends_on)}`}. Se cambi un piatto, la lista si aggiorna.
+							: ` – ${date(list.ends_on)}`}
 					{/if}
 				</p>
 			{:else if shopping.has_plan}
@@ -193,9 +193,7 @@
 					{@render items(groups.old)}
 				</details>
 			{/if}
-			<p class="prose">
-				Per i cibi in scatola conta il peso sgocciolato, scritto sulla confezione.
-			</p>
+			<p class="prose">I cibi in scatola sono pesati sgocciolati.</p>
 		</div>
 	{/if}
 </div>

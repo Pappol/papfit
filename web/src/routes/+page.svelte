@@ -1,267 +1,106 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { getDay, getSleep, getTrainingDay, type TrainingDay } from '#lib/api.ts';
+	import { dayPath, DayView, isDay } from '#lib/day.svelte.ts';
+	import DaySection from '#lib/DaySection.svelte';
 	import {
-		addExtra,
-		deleteExtra,
-		getDay,
-		getQuickExtras,
-		getSleep,
-		getTrainingDay,
-		logMeal,
-		swapMeal,
-		type Day,
-		type Extra,
-		type MealKind,
-		type MealStatus,
-		type Night,
-		type QuickExtra,
-		type TrainingDay
-	} from '#lib/api.ts';
-	import DayBar from '#lib/DayBar.svelte';
-	import ExtraForm from '#lib/ExtraForm.svelte';
-	import FoodSearch from '#lib/FoodSearch.svelte';
-	import { addDays, formatDay, formatKcal, formatNumber, today } from '#lib/format.ts';
-	import MealList from '#lib/MealList.svelte';
+		addDays,
+		formatDate,
+		formatDayName,
+		formatLeft,
+		formatRest,
+		SPORT_NAMES,
+		today
+	} from '#lib/format.ts';
+	import Meter from '#lib/Meter.svelte';
 	import PeriodHeader from '#lib/PeriodHeader.svelte';
 	import Problem from '#lib/Problem.svelte';
-	import QuickExtras from '#lib/QuickExtras.svelte';
-	import SleepSection from '#lib/SleepSection.svelte';
-	import { source } from '#lib/source.svelte.ts';
-	import { Task } from '#lib/task.svelte.ts';
-	import TrainingSection from '#lib/TrainingSection.svelte';
 
-	let day = $state(today());
-	/** The day of the last visit, to notice when a new one has started. */
-	let lastToday = today();
-	/** Stays on screen, dimmed, while another day loads. */
-	let loaded = $state.raw<{ day: string; data: Day; training: TrainingDay; night?: Night }>();
-	/** The last deleted extra, to be able to put it back. */
-	let deleted = $state.raw<Extra>();
-	/** Loaded once a visit, because buttons that move after a tap make the next tap miss. */
-	let quickExtras = $state.raw<QuickExtra[]>([]);
-	/** Whether the form for an extra is open. */
-	let addingExtra = $state(false);
-	const task = new Task();
-
-	/** Portions are rounded, so eating exactly the plan can end slightly above the target. */
-	const ROUNDING_KCAL = 50;
-
-	const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
-	const current = $derived(loaded?.day === day);
-	const data = $derived(current || !task.error ? loaded?.data : undefined);
-	const left = $derived(data?.target_kcal == null ? null : data.target_kcal - data.eaten_kcal);
-	const title = $derived(
-		day === today()
-			? 'Oggi'
-			: day === addDays(today(), -1)
-				? 'Ieri'
-				: capitalise(formatDay(day, { weekday: 'long' }))
-	);
-	const date = $derived(formatDay(day, { day: 'numeric', month: 'long' }));
-
-	async function refresh() {
-		const requested = day;
-		const [data, training, sleep] = await Promise.all([
-			getDay(requested),
-			getTrainingDay(requested),
+	const view = new DayView(async (day) => {
+		const [diet, training, sleep] = await Promise.all([
+			getDay(day),
+			getTrainingDay(day),
 			getSleep()
 		]);
-		const night = sleep.nights.find((night) => night.day === requested);
-		// A slow answer must not replace the day that was opened after it.
-		if (requested === day) loaded = { day: requested, data, training, night };
+		return { diet, training, night: sleep.nights.find((night) => night.day === day) };
+	});
+	const { task } = view;
+
+	const day = $derived(view.day);
+	const data = $derived(view.isCurrent || !task.error ? view.loaded?.data : undefined);
+
+	const show = (day: string) => goto(dayPath('/', day), { replace: true, reset: false });
+
+	function pick(event: Event & { currentTarget: HTMLInputElement }) {
+		const { value } = event.currentTarget;
+		if (isDay(value) && value <= today()) show(value);
+		else event.currentTarget.value = day;
 	}
 
-	const load = () => task.run(refresh);
-
-	function show(newDay: string) {
-		day = newDay;
-		addingExtra = false;
-		deleted = undefined;
-		task.clear();
-		load();
-	}
-
-	/** Saves a change to the day on screen. A second tap has to wait for the first. */
-	function save(change: (day: string) => Promise<void>) {
-		if (task.busy) return;
-		const changed = day;
-		let saved = false;
-		task.run(async () => {
-			// Trying again after only the refresh failed must not add the same thing twice.
-			if (!saved) await change(changed);
-			saved = true;
-			await refresh();
-		});
-	}
-
-	async function extraSaved() {
-		await load();
-		addingExtra = false;
-	}
-
-	const log = (meal: MealKind, status: MealStatus | null) =>
-		save((day) => logMeal(day, meal, status));
-
-	const swap = (meal: MealKind, name: string | null) => save((day) => swapMeal(day, meal, name));
-
-	const add = ({ name, kcal }: QuickExtra) => save((day) => addExtra(day, name, kcal));
-
-	const remove = (extra: Extra) =>
-		save(async () => {
-			await deleteExtra(extra.id);
-			deleted = extra;
-		});
-
-	const putBack = (extra: Extra) =>
-		save(async (day) => {
-			await addExtra(day, extra.name ?? '', extra.kcal);
-			deleted = undefined;
-		});
-
-	// iOS keeps a Home Screen app in memory, so refresh when it comes back into view.
-	function refreshWhenVisible() {
-		if (document.visibilityState !== 'visible') return;
-		if (lastToday !== today()) {
-			lastToday = today();
-			show(lastToday);
-		} else {
-			task.refresh(refresh);
+	/** One line for the planned activity, and one for each of the others. */
+	function activities({ planned, sessions, has_plan }: TrainingDay): string[] {
+		const lines = sessions.map(({ sport, minutes }) => `${SPORT_NAMES[sport]}, ${minutes} min`);
+		if (planned) {
+			const { name, status, minutes, done_minutes } = planned;
+			const result =
+				status === 'skipped' ? 'saltata' : `${status === 'done' ? done_minutes : minutes} min`;
+			lines.unshift(`${name}, ${result}`);
 		}
+		return lines.length ? lines : [has_plan ? 'Giorno di riposo' : 'Nessuna attività segnata'];
 	}
 
-	load();
-	// Without them, the form below still works.
-	getQuickExtras().then(
-		(extras) => (quickExtras = extras),
-		() => {}
-	);
+	const isTrained = ({ planned, sessions }: TrainingDay) =>
+		planned?.status === 'done' || (sessions.length > 0 && (!planned || planned.status !== null));
+
+	// A new day starts on today, whichever day was open before.
+	function visited() {
+		if (view.visited()) show(today());
+	}
 </script>
 
-<svelte:document onvisibilitychange={refreshWhenVisible} />
+<svelte:document onvisibilitychange={visited} />
 
-<svelte:head><title>{title}, {date} · Papfit</title></svelte:head>
+<svelte:head><title>{formatDayName(day)}, {formatDate(day)} · Papfit</title></svelte:head>
 
 <Problem {task} />
 
-<div class="columns">
-	<div>
-		<PeriodHeader
-			{title}
-			subtitle={date}
-			previousLabel="Giorno precedente"
-			nextLabel="Giorno successivo"
-			onprevious={() => show(addDays(day, -1))}
-			onnext={day < today() ? () => show(addDays(day, 1)) : undefined}
-		/>
+{#snippet date()}
+	<input type="date" aria-label="Giorno" required max={today()} value={day} onchange={pick} />
+{/snippet}
 
-		{#if data}
-			<div class={{ stale: !current }}>
-				{#if data.target_kcal === null || left === null}
-					{#if data.eaten_kcal > 0}
-						<p class="figure">
-							{formatNumber(data.eaten_kcal)} <small>kcal mangiate</small>
-						</p>
-					{/if}
-					<p class="prose">Per questo giorno non c'è un piano pasti.</p>
-					<a class="action" href="/plan">Vai al piano pasti</a><br />
-					{#if day === today() && !source.isExample}
-						<a class="action" href="/status/example">Prova con dati di esempio</a><br />
-					{/if}
-				{:else}
-					<p class="figure">
-						{#if left < 0 && left >= -ROUNDING_KCAL}
-							{formatNumber(data.eaten_kcal)} <small>kcal, come da piano</small>
-						{:else}
-							{formatNumber(Math.abs(left))}
-							<small>kcal {left >= 0 ? 'rimaste' : 'in più'}</small>
-						{/if}
-					</p>
-					<DayBar {data} target={data.target_kcal} />
-				{/if}
-			</div>
-		{:else if !task.error}
-			<p class="muted">Caricamento…</p>
-		{/if}
+<PeriodHeader
+	title={formatDayName(day)}
+	subtitle={date}
+	previousLabel="Giorno precedente"
+	nextLabel="Giorno successivo"
+	onprevious={() => show(addDays(day, -1))}
+	onnext={day < today() ? () => show(addDays(day, 1)) : undefined}
+/>
+
+{#if data}
+	{const { diet, training, night } = $derived(data)}
+	<div class={['sections', { stale: !view.isCurrent }]}>
+		<DaySection href={dayPath('/day/food', day)} name="Cibo">
+			{#if diet.target_kcal !== null || diet.eaten_kcal > 0}
+				{const [kcal, words] = $derived(formatLeft(diet))}
+				<p class="kcal"><b>{kcal}</b> {words}</p>
+			{:else}
+				<p>Niente di segnato</p>
+			{/if}
+			{#if diet.target_kcal !== null}
+				<Meter value={diet.eaten_kcal} max={diet.target_kcal} />
+			{/if}
+		</DaySection>
+		<DaySection href={dayPath('/day/exercise', day)} name="Attività" done={isTrained(training)}>
+			{#each activities(training) as line, i (i)}<p>{line}</p>{/each}
+		</DaySection>
+		<DaySection href={dayPath('/day/sleep', day)} name="Sonno" done={night !== undefined}>
+			<p>{night ? formatRest(night) : 'Notte non ancora segnata'}</p>
+		</DaySection>
 	</div>
-
-	{#if data}
-		<div class={['details', { stale: !current }]} inert={!current}>
-			{#if loaded}
-				{#key loaded.day}
-					<SleepSection day={loaded.day} night={loaded.night} onsaved={load} />
-				{/key}
-			{/if}
-
-			{#if data.meals.length}
-				<section>
-					<h2>Pasti</h2>
-					{#key loaded?.day}
-						<MealList
-							day={loaded?.day ?? day}
-							meals={data.meals}
-							openNext={loaded?.day === today()}
-							busy={task.busy}
-							onlog={log}
-							onswap={swap}
-						/>
-					{/key}
-				</section>
-			{/if}
-
-			<section>
-				<h2>Extra</h2>
-				{#if data.extras.length}
-					<ul>
-						{#each data.extras as extra (extra.id)}
-							<li>
-								<span>{extra.name ?? 'Extra'}</span>
-								<span class="muted">{formatKcal(extra.kcal)}</span>
-								<button
-									class="quiet"
-									aria-label="Elimina {extra.name ?? 'extra'}, {formatKcal(extra.kcal)}"
-									aria-disabled={task.busy}
-									onclick={() => remove(extra)}
-								>
-									Elimina
-								</button>
-							</li>
-						{/each}
-					</ul>
-				{:else}
-					<p class="prose">Quello che mangi o bevi fuori dal piano, anche a stima.</p>
-				{/if}
-				<div role="status">
-					{#if deleted}
-						{const extra = $derived(deleted)}
-						<p class="deleted muted">
-							Hai eliminato: {extra.name ?? 'extra'}, {formatKcal(extra.kcal)}.
-							<button class="quiet" aria-disabled={task.busy} onclick={() => putBack(extra)}>
-								Annulla
-							</button>
-						</p>
-					{/if}
-				</div>
-				{#key loaded?.day}
-					<FoodSearch busy={task.busy} onadd={add} />
-				{/key}
-				<QuickExtras
-					extras={quickExtras}
-					busy={task.busy}
-					open={addingExtra}
-					onadd={add}
-					ontoggle={() => (addingExtra = !addingExtra)}
-				/>
-				{#if addingExtra}<ExtraForm {day} onsaved={extraSaved} />{/if}
-			</section>
-
-			{#if loaded}
-				{#key loaded.day}
-					<TrainingSection training={loaded.training} busy={task.busy} {save} />
-				{/key}
-			{/if}
-		</div>
-	{/if}
-</div>
+{:else if !task.error}
+	<p class="muted">Caricamento…</p>
+{/if}
 
 <style>
 	/* A quick answer never shows this. */
@@ -270,37 +109,52 @@
 		transition: opacity 150ms 200ms;
 	}
 
-	.figure + .prose {
-		margin-top: 1rem;
-	}
-
-	h2 {
-		margin-bottom: 0.25rem;
-	}
-
-	ul {
-		margin: 0 0 1rem;
+	/* The date reads as text until it is tapped. */
+	input {
+		width: auto;
+		height: 2.75rem;
+		margin: 0;
 		padding: 0;
-		list-style: none;
+		border: 0;
+		background: none;
+		color: var(--text-muted);
 	}
 
-	li {
-		display: flex;
-		align-items: center;
-		gap: 1rem;
+	p {
+		margin: 0;
+		color: var(--text-muted);
 	}
 
-	li > :first-child {
-		flex: 1;
-		min-width: 0;
-		overflow-wrap: anywhere;
+	.kcal {
+		margin-bottom: 0.625rem;
 	}
 
-	li > :not(:first-child) {
-		flex: none;
+	/* The page header is separation enough. */
+	.sections > :global(:first-child) {
+		border-top: 0;
+		padding-top: 0;
 	}
 
-	.deleted button {
-		margin-left: 0.5rem;
+	b {
+		margin-right: 0.125rem;
+		color: var(--text);
+		font-size: 2rem;
+		font-weight: 500;
+		letter-spacing: -0.03em;
+		line-height: 1.2;
+	}
+
+	@media (min-width: 56rem) {
+		.sections {
+			display: grid;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: 3rem;
+		}
+
+		.sections > :global(*) {
+			align-items: start;
+			border-top: 0;
+			padding-top: 0;
+		}
 	}
 </style>

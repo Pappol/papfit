@@ -7,12 +7,12 @@
 		type TrainingStatus,
 		type WorkoutStatus
 	} from '#lib/api.ts';
-	import { formatEffort, SPORT_NAMES, today, WEEKDAYS } from '#lib/format.ts';
+	import { formatEffort, SPORT_NAMES, today, WEEKDAYS, weekdayIndex } from '#lib/format.ts';
 	import LinkRow from '#lib/LinkRow.svelte';
+	import Meter from '#lib/Meter.svelte';
 	import Problem from '#lib/Problem.svelte';
 	import { isNewSeason } from '#lib/plans.ts';
 	import { Task } from '#lib/task.svelte.ts';
-	import WeekBars from '#lib/WeekBars.svelte';
 	import WorkoutRow from '#lib/WorkoutRow.svelte';
 
 	let loaded = $state.raw<{ training: TrainingStatus; week: TrainingDay[] }>();
@@ -27,12 +27,11 @@
 		if (plan && !plan.reason && training.suggested_level)
 			return `Puoi passare al livello ${training.suggested_level}`;
 	});
-	const minutes = $derived(
-		loaded?.week.reduce(
-			(sum, { planned, sessions }) =>
-				sum + (planned?.done_minutes ?? 0) + sessions.reduce((sum, s) => sum + s.minutes, 0),
-			0
-		)
+	const workouts = $derived(loaded?.week.flatMap(({ planned }) => planned ?? []) ?? []);
+	const done = $derived(workouts.filter(({ status }) => status === 'done').length);
+	/** Days of rest have nothing to show. */
+	const days = $derived(
+		loaded?.week.filter(({ planned, sessions }) => planned || sessions.length) ?? []
 	);
 
 	async function refresh() {
@@ -70,9 +69,9 @@
 		<h1 class="unseen">Attività, questa settimana</h1>
 
 		{#if loaded}
-			{#if plan || minutes}
-				<p class="figure">{minutes} <small>minuti questa settimana</small></p>
-				<WeekBars week={loaded.week} />
+			{#if workouts.length}
+				<p class="figure">{done} <small>su {workouts.length} attività</small></p>
+				<div class="meter"><Meter value={done} max={workouts.length} /></div>
 			{/if}
 
 			{#if !plan}
@@ -93,36 +92,30 @@
 		{/if}
 	</div>
 
-	{#if loaded && plan}
-		<div>
-			<h2>Giorno per giorno</h2>
-			<ul>
-				{#each loaded.week as { day, planned, sessions }, i (day)}
-					{const label = $derived(day === today() ? 'Oggi' : WEEKDAYS[i])}
-					<li>
-						{#if planned}
-							<WorkoutRow
-								workout={planned}
-								{label}
-								busy={task.busy}
-								onlog={day <= today() ? (status, minutes) => log(day, status, minutes) : undefined}
-							/>
-						{:else}
-							<p class="rest muted">{label}, riposo</p>
-						{/if}
-						{#each sessions as session (session.id)}
-							<p class="session muted">
-								{SPORT_NAMES[session.sport]}, {formatEffort(session.minutes, session.kcal)}
-							</p>
-						{/each}
-					</li>
-				{/each}
-			</ul>
-			<p class="prose">
-				Le calorie sono una stima e non aumentano quelle da mangiare. Le altre attività si
-				aggiungono da <a href="/">Oggi</a>.
-			</p>
-		</div>
+	{#if days.length}
+		<ul>
+			{#each days as { day, planned, sessions } (day)}
+				{const label = $derived(day === today() ? 'Oggi' : WEEKDAYS[weekdayIndex(day)])}
+				<li>
+					{#if planned}
+						<WorkoutRow
+							workout={planned}
+							{label}
+							busy={task.busy}
+							onlog={day <= today() ? (status, minutes) => log(day, status, minutes) : undefined}
+						/>
+					{/if}
+					{#each sessions as session (session.id)}
+						<p class="session muted">
+							{planned ? '' : `${label}, `}{SPORT_NAMES[session.sport]}, {formatEffort(
+								session.minutes,
+								session.kcal
+							)}
+						</p>
+					{/each}
+				</li>
+			{/each}
+		</ul>
 	{/if}
 </div>
 
@@ -131,24 +124,27 @@
 		margin-top: 1.75rem;
 	}
 
+	.meter {
+		margin-top: 1rem;
+	}
+
 	ul {
-		margin: 0 0 1.25rem;
+		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
 
-	li {
+	li + li {
 		border-top: 1px solid var(--border);
 	}
 
-	.rest,
 	.session {
 		margin: 0;
 		padding-block: 0.875rem;
 		font-size: 0.875rem;
 	}
 
-	.session {
+	li > :global(* + .session) {
 		padding-top: 0;
 	}
 </style>

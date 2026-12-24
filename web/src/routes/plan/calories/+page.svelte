@@ -8,7 +8,7 @@
 	} from '#lib/api.ts';
 	import AiReason from '#lib/AiReason.svelte';
 	import BodyForm from '#lib/BodyForm.svelte';
-	import { ACTIVITY_NAMES, formatDate, formatKcal, formatNumber, today } from '#lib/format.ts';
+	import { ACTIVITY_NAMES, formatKcal, formatNumber, today } from '#lib/format.ts';
 	import Problem from '#lib/Problem.svelte';
 	import { isOutdated } from '#lib/plans.ts';
 	import { Task } from '#lib/task.svelte.ts';
@@ -69,12 +69,6 @@
 					<dt>Consumo stimato</dt>
 					<dd>{formatKcal(needs.maintenance_kcal)}</dd>
 				</div>
-				{#if plan}
-					<div>
-						<dt>Piano iniziato</dt>
-						<dd>{formatDate(plan.starts_on)}</dd>
-					</div>
-				{/if}
 			</dl>
 		{:else if body}
 			<p class="prose">
@@ -136,8 +130,8 @@
 
 	<section>
 		<p class="prose">
-			Le calorie sono una stima basata su peso, altezza, età, sesso e attività, non un consiglio
-			medico. Chiedi prima al medico in caso di gravidanza, allattamento o problemi di salute.
+			È una stima, non un consiglio medico. Chiedi prima al medico in caso di gravidanza,
+			allattamento o problemi di salute.
 		</p>
 	</section>
 {:else if !task.error}
