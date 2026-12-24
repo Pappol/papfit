@@ -67,7 +67,7 @@ The API description is at `/api/openapi.json`. `cargo run -- --help` lists the o
 
 Set the new version in `Cargo.toml`, run `cargo check` to update `Cargo.lock`, and merge that to `main`.
 GitHub Actions then tests it, publishes an arm64 image to `ghcr.io/pappol/papfit`, and creates the tag
-and the GitHub release. A Raspberry Pi with automatic updates installs it within about 3 minutes. Don't
+and the GitHub release. A Raspberry Pi with automatic updates installs it within about 10 minutes. Don't
 create the release by hand, because an existing tag stops the image from being published.
 
 ## Licence

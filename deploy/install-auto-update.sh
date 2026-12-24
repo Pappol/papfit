@@ -23,18 +23,16 @@ UNIT
 
 sudo tee /etc/systemd/system/papfit-update.timer >/dev/null <<'UNIT'
 [Unit]
-Description=Look for a new Papfit release every 3 minutes
+Description=Look for a new Papfit release every 10 minutes
 
 [Timer]
 OnBootSec=2min
-OnUnitInactiveSec=3min
+OnUnitInactiveSec=10min
 
 [Install]
 WantedBy=timers.target
 UNIT
 
 sudo systemctl daemon-reload
-sudo systemctl enable papfit-update.timer
-# Restart it, so that running this script again also applies a changed timer.
-sudo systemctl restart papfit-update.timer
+sudo systemctl enable --now papfit-update.timer
 echo "Papfit now updates itself. See what it did with: journalctl -u papfit-update"
