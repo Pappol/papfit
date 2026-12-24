@@ -5,13 +5,21 @@ RUN npm ci
 COPY web ./
 RUN npm run build
 
-FROM rust:1.97-slim-bookworm AS server
+# Hide our version number, because every release changes it and the dependencies don't depend on it.
+FROM rust:1.97-slim-bookworm AS manifests
 WORKDIR /build
-# Build the dependencies on their own first, so that they stay cached when only our code changes.
 COPY Cargo.toml Cargo.lock ./
+RUN sed -i '/^name = "papfit"$/{n;s/^version = .*/version = "0.0.0"/}' Cargo.toml Cargo.lock
+
+# Build the dependencies on their own first, so that they stay cached when only our code changes.
+FROM rust:1.97-slim-bookworm AS dependencies
+WORKDIR /build
+COPY --from=manifests /build ./
 RUN mkdir src && echo 'fn main() {}' > src/main.rs && touch src/lib.rs \
 	&& cargo build --release --locked && rm -r src
-COPY build.rs ./
+
+FROM dependencies AS server
+COPY Cargo.toml Cargo.lock build.rs ./
 COPY migrations migrations
 COPY foods foods
 COPY src src
