@@ -2,17 +2,8 @@
 	import { errorMessage, saveNight, type Rest } from '#lib/api.ts';
 	import { parseDuration, SLEEP_QUALITIES } from '#lib/format.ts';
 
-	let {
-		day,
-		night,
-		onsaved,
-		oncancel
-	}: {
-		day: string;
-		night?: Rest;
-		onsaved: () => Promise<void>;
-		oncancel?: () => void;
-	} = $props();
+	let { day, night, onsaved }: { day: string; night?: Rest; onsaved: () => Promise<void> } =
+		$props();
 
 	const id = $props.id();
 
@@ -76,10 +67,7 @@
 			</label>
 		{/each}
 	</fieldset>
-	<div class="buttons">
-		<button class="primary" disabled={saving}>Salva</button>
-		{#if oncancel}<button type="button" class="quiet" onclick={oncancel}>Annulla</button>{/if}
-	</div>
+	<button class="primary" disabled={saving}>Salva</button>
 	{#if error}<p class="danger" role="alert">{error}</p>{/if}
 </form>
 
@@ -115,15 +103,6 @@
 		padding: 0;
 		color: var(--text-muted);
 		font-size: 0.875rem;
-	}
-
-	.buttons {
-		display: flex;
-		gap: 1.5rem;
-	}
-
-	.primary {
-		min-width: 6.5rem;
 	}
 
 	p {

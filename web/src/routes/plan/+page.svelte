@@ -8,7 +8,7 @@
 		type MealKind,
 		type PlannedMeal
 	} from '#lib/api.ts';
-	import { addDays, formatDay, formatKcal, today, WEEKDAYS, weekdayIndex } from '#lib/format.ts';
+	import { addDays, formatDay, today, WEEKDAYS, weekdayIndex } from '#lib/format.ts';
 	import Icon from '#lib/Icon.svelte';
 	import LinkRow from '#lib/LinkRow.svelte';
 	import MealList from '#lib/MealList.svelte';
@@ -40,9 +40,6 @@
 		if (document.visibilityState === 'visible') task.refresh(refresh);
 	}
 
-	const total = (meals: PlannedMeal[]) =>
-		meals.flatMap((meal) => meal.items).reduce((sum, item) => sum + item.kcal, 0);
-
 	/** Breakfasts and snacks repeat, so lunch and dinner tell the days apart. */
 	const mainDishes = (meals: PlannedMeal[]) =>
 		meals.filter(({ meal }) => meal === 'lunch' || meal === 'dinner').map(({ name }) => name);
@@ -65,33 +62,26 @@
 		</div>
 	{/if}
 	{#each days as { day, meals } (day)}
-		<details>
+		<details class="day">
 			<summary>
 				<h2>
 					{day === today() ? 'Oggi' : WEEKDAYS[weekdayIndex(day)]}
 					<small class="muted">{formatDay(day, { day: 'numeric', month: 'short' })}</small>
 				</h2>
-				<span class="muted">{formatKcal(total(meals))}</span>
 				<Icon name="down" size={16} />
 				<span class="dishes muted">
 					{#each mainDishes(meals) as dish, i (i)}<span>{dish}</span>{/each}
 				</span>
 			</summary>
 			<div class="meals">
-				<MealList
-					{day}
-					{meals}
-					openNext={false}
-					busy={task.busy}
-					onswap={(meal, name) => swap(day, meal, name)}
-				/>
+				<MealList {day} {meals} busy={task.busy} onswap={(meal, name) => swap(day, meal, name)} />
 			</div>
 		</details>
 	{/each}
-	<p class="prose note">
-		Se cambi un piatto, vale solo per quel giorno. Pesa pasta e riso a secco, carne e pesce a crudo,
-		i cibi in scatola sgocciolati.
-	</p>
+	<details class="note">
+		<summary>Come pesare gli ingredienti <Icon name="down" size={16} /></summary>
+		<p class="prose">Pasta e riso a secco, carne e pesce a crudo, i cibi in scatola sgocciolati.</p>
+	</details>
 {:else if diet}
 	<p class="prose">
 		Una settimana di piatti italiani semplici, con porzioni adatte alle tue calorie.
@@ -106,19 +96,19 @@
 		margin-bottom: 1rem;
 	}
 
-	details {
+	.day {
 		border-bottom: 1px solid var(--border);
 	}
 
-	summary {
+	.day summary {
 		display: grid;
-		grid-template-columns: 1fr auto auto;
+		grid-template-columns: 1fr auto;
 		gap: 0 0.75rem;
 		padding-block: 0.75rem;
 		font-weight: 400;
 	}
 
-	summary .muted {
+	.day summary .muted {
 		font-size: 0.875rem;
 	}
 

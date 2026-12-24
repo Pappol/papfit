@@ -6,8 +6,8 @@ Anthropic's or Claude's name or logo in the interface.
 
 - **Colour:** warm paper and ink do almost all the work. Orange marks progress and nothing else: calories
   eaten, planned activities done, nights with enough sleep and the weight trend. Slate, the secondary
-  colour, marks what can be tapped or is selected (filled buttons, switches, the open tab), and in charts
-  what is outside the plan: extras and other activities. Green marks what is done. Orange and green have too
+  colour, marks what can be tapped or is selected (filled buttons, switches, the open tab), and in
+  Abitudini the days that are compared. Green marks what is done. Orange and green have too
   little contrast for small text, so text stays ink or muted.
 - **Light and dark:** every colour has to work in both. The user can choose one under "Impostazioni", or
   follow the device.
@@ -18,10 +18,13 @@ Anthropic's or Claude's name or logo in the interface.
 - **Navigation:** five tabs at most, so that they fit a phone. Impostazioni is the last one and holds what is
   rarely changed, reminders included. Never repeat a link to it on every page. A tab with several pages names
   them at the top (`Views`), and that name is the visible title. Pages below those have a `BackLink`.
-- **One question per page:** Oggi is for logging, a Settimana page for looking ahead, Progressi for looking back.
-  Plan settings and long histories have pages of their own. When there is something to decide on another page,
+- **Oggi** has three sections and nothing else: Cibo, Attività and Sonno. They fit one phone screen, show in a line
+  or two where the day stands, and each opens its own page under `/day`, where the logging happens.
+- **One question per page:** Oggi and its pages are for logging, a Settimana page for looking ahead, Progressi for
+  looking back. The weight is the only thing logged elsewhere, on its own page. Goals, plan settings and long
+  histories have pages of their own. Aim for two phone screens at most, lists aside, and say each thing once. When there is something to decide on another page,
   a highlighted `LinkRow` says so.
-- **One bold element per screen**, and everything around it stays quiet. On Today it is the day bar.
+- **One bold element per screen**, and everything around it stays quiet. On Oggi it is the calories left.
 - **Numbers before sentences:** put figures in `.stats` or beside a `Meter`, not in a paragraph. Explanations are
   short and come last, or wait in a closed `details`. Medical warnings and anything that loses data stay visible.
 - **Controls:** at least 44 px high. One filled `.primary` button per form; everything else is `.quiet`.

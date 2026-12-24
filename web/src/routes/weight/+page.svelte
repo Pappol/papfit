@@ -1,35 +1,24 @@
 <script lang="ts">
 	import { getWeight, type Weight } from '#lib/api.ts';
 	import { formatChange, formatDate, formatKg } from '#lib/format.ts';
-	import GoalForm from '#lib/GoalForm.svelte';
-	import Icon from '#lib/Icon.svelte';
 	import LinkRow from '#lib/LinkRow.svelte';
 	import Problem from '#lib/Problem.svelte';
 	import { Task } from '#lib/task.svelte.ts';
 	import WeighInForm from '#lib/WeighInForm.svelte';
 	import WeightChart from '#lib/WeightChart.svelte';
-	import WeightMilestones from '#lib/WeightMilestones.svelte';
 
 	let weight = $state.raw<Weight>();
 	const task = new Task();
-	let editingGoal = $state(false);
 
 	const latest = $derived(weight?.weigh_ins.at(-1));
 	const first = $derived(weight?.weigh_ins[0]);
 	const change = $derived(latest && first ? latest.trend_kg - first.trend_kg : 0);
-
-	const showMilestones = $derived(latest && weight?.milestones.length && !editingGoal);
 
 	async function refresh() {
 		weight = await getWeight();
 	}
 
 	const load = () => task.run(refresh);
-
-	async function goalSaved() {
-		await load();
-		editingGoal = false;
-	}
 
 	// iOS keeps a Home Screen app in memory, so refresh when it comes back into view.
 	function refreshWhenVisible() {
@@ -61,7 +50,6 @@
 
 	{#if weight.weigh_ins.length > 1}
 		<section>
-			<h2>Andamento</h2>
 			{#if first}
 				<dl class="stats">
 					<div>
@@ -86,56 +74,27 @@
 				<p class="prose">Il ritmo settimanale appare dopo due settimane.</p>
 			{/if}
 			<WeightChart weighIns={weight.weigh_ins} targetKg={weight.goal?.target_kg ?? null} />
-			<details>
-				<summary>Che cos'è la tendenza <Icon name="down" size={16} /></summary>
-				<p class="prose">
-					È il peso senza gli alti e bassi di ogni giorno, dovuti soprattutto ai liquidi. Guarda
-					questa, non la singola pesata.
-				</p>
-			</details>
 		</section>
 	{/if}
 
-	<section>
-		{#if weight.goal && !editingGoal}
-			<div class="row">
-				<h2>{showMilestones ? 'Traguardi' : `Obiettivo, ${formatKg(weight.goal.target_kg)} kg`}</h2>
-				<button
-					class="quiet"
-					aria-label="Modifica l'obiettivo"
-					onclick={() => (editingGoal = true)}
-				>
-					Modifica
-				</button>
-			</div>
-		{:else}
-			<h2>Obiettivo</h2>
-			{#if !weight.goal}
-				<p class="prose">
-					Imposta un obiettivo per vedere tutto il percorso e quando puoi raggiungerlo.
-				</p>
-			{/if}
-			<GoalForm
-				goal={weight.goal}
-				onsaved={goalSaved}
-				oncancel={weight.goal ? () => (editingGoal = false) : undefined}
+	<section class="links">
+		{#if weight.goal}
+			<LinkRow
+				href="/weight/goal"
+				name="Obiettivo e traguardi"
+				value="{formatKg(weight.goal.target_kg)} kg"
 			/>
+		{:else}
+			<LinkRow href="/weight/goal" name="Imposta un obiettivo" highlighted />
 		{/if}
-		{#if latest && showMilestones}
-			{#if !weight.goal}<h2 class="later">Traguardi</h2>{/if}
-			<WeightMilestones milestones={weight.milestones} trendKg={latest.trend_kg} />
-		{/if}
-	</section>
-
-	{#if weight.weigh_ins.length}
-		<section>
+		{#if weight.weigh_ins.length}
 			<LinkRow
 				href="/weight/history"
 				name="Tutte le pesate"
 				value={String(weight.weigh_ins.length)}
 			/>
-		</section>
-	{/if}
+		{/if}
+	</section>
 {:else if !task.error}
 	<p class="muted">Caricamento…</p>
 {/if}
@@ -159,24 +118,8 @@
 		margin-bottom: 0;
 	}
 
-	h2 + .prose {
-		margin-bottom: 1rem;
-	}
-
 	.stats + :global(*) {
 		margin-top: 1.5rem;
-	}
-
-	details {
-		margin-top: 1rem;
-	}
-
-	.later {
-		margin-top: 2.5rem;
-	}
-
-	.row h2 {
-		margin: 0;
 	}
 
 	@media (min-width: 56rem) {

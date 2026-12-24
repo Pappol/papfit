@@ -90,10 +90,12 @@
 		</section>
 	{/if}
 	<section>
-		<p class="prose">
-			Poche attività brevi e gratuite: camminate ed esercizi a casa in inverno, anche la bici da
-			aprile a settembre. Si comincia con poco più di un'ora a settimana.
-		</p>
+		{#if !plan}
+			<p class="prose">
+				Poche attività brevi e gratuite: camminate ed esercizi a casa in inverno, anche la bici da
+				aprile a settembre. Si comincia con poco più di un'ora a settimana.
+			</p>
+		{/if}
 		<p class="prose">
 			In caso di dolore al petto, problemi al cuore o alle articolazioni, chiedi prima al medico.
 		</p>

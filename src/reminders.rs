@@ -54,13 +54,13 @@ impl Kind {
             Self::LogMeals => Message {
                 title: "Segna i tuoi pasti",
                 body: "Spunta quello che hai mangiato oggi e aggiungi gli extra.",
-                page: "/",
+                page: "/day/food",
                 valid_for: Duration::from_secs(3 * 60 * 60),
             },
             Self::LogSleep => Message {
                 title: "Com'è andata la notte?",
                 body: "Segna quanto e come hai dormito.",
-                page: "/sleep",
+                page: "/day/sleep",
                 valid_for: Duration::from_secs(4 * 60 * 60),
             },
             Self::WeeklyReport => Message {

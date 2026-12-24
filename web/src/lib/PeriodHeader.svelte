@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Icon from '#lib/Icon.svelte';
 
 	let {
@@ -10,7 +11,7 @@
 		onnext
 	}: {
 		title: string;
-		subtitle: string;
+		subtitle: string | Snippet;
 		previousLabel: string;
 		nextLabel: string;
 		onprevious: () => void;
@@ -22,7 +23,9 @@
 <header>
 	<div>
 		<h1>{title}</h1>
-		<p class="muted">{subtitle}</p>
+		<p class="muted">
+			{#if typeof subtitle === 'string'}{subtitle}{:else}{@render subtitle()}{/if}
+		</p>
 	</div>
 	<button aria-label={previousLabel} onclick={onprevious}><Icon name="left" /></button>
 	<button aria-label={nextLabel} disabled={!onnext} onclick={onnext}><Icon name="right" /></button>

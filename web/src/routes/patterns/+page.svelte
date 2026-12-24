@@ -130,8 +130,8 @@
 		</section>
 	{/each}
 
-	{#if unclear.length || tooFew.length}
-		<section>
+	<section>
+		{#if unclear.length || tooFew.length}
 			<details>
 				<summary>
 					Altri confronti: {unclear.length + tooFew.length}
@@ -157,10 +157,8 @@
 					{/each}
 				</ul>
 			</details>
-		</section>
-	{/if}
+		{/if}
 
-	<section>
 		<details>
 			<summary>Come funziona <Icon name="down" size={16} /></summary>
 			<p class="prose">

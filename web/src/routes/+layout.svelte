@@ -22,7 +22,7 @@
 	};
 
 	const TABS: Tab[] = [
-		{ path: '/', name: 'Oggi', icon: 'today' },
+		{ path: '/', name: 'Oggi', icon: 'today', other: '/day' },
 		{
 			path: '/plan',
 			name: 'Pasti',

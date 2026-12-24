@@ -8,15 +8,12 @@
 	let {
 		day,
 		meals,
-		openNext,
 		busy,
 		onlog,
 		onswap
 	}: {
 		day: string;
 		meals: DayMeal[];
-		/** Whether to show the ingredients of the next meal without a tap. */
-		openNext: boolean;
 		busy: boolean;
 		/** Missing when the meals cannot be logged here. */
 		onlog?: (meal: MealKind, status: MealStatus | null) => void;
@@ -25,28 +22,12 @@
 
 	/** The meals that the user opened or closed. */
 	let opened = $state<Partial<Record<MealKind, boolean>>>({});
-
-	// A meal that was forgotten earlier in the day is not the next one.
-	function findNext() {
-		if (!openNext) return undefined;
-		const lastLogged = meals.findLastIndex((meal) => meal.status);
-		return (meals[lastLogged + 1] ?? meals.find((meal) => !meal.status))?.meal;
-	}
-
-	// Found once a visit, because a list that moves after a tick makes the next tap miss.
-	let next = $state(findNext());
-
-	function visited() {
-		if (document.visibilityState === 'visible') next = findNext();
-	}
 </script>
-
-<svelte:document onvisibilitychange={visited} />
 
 <ul class="meals">
 	{#each meals as planned (planned.meal)}
 		{const { meal, name, kcal, items, status } = $derived(planned)}
-		{const open = $derived(opened[meal] ?? meal === next)}
+		{const open = $derived(opened[meal] ?? false)}
 		<li>
 			<LogRow
 				{name}

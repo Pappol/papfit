@@ -21,6 +21,8 @@
 
 	// svelte-ignore state_referenced_locally
 	let open = $state(startsOpen);
+	/** Whether the field for another duration is open. */
+	let correcting = $state(false);
 	let text = $state('');
 	let error = $state('');
 
@@ -39,6 +41,7 @@
 		if (minutes === null || busy) return;
 		onlog?.('done', minutes);
 		text = '';
+		correcting = false;
 	}
 </script>
 
@@ -57,7 +60,7 @@
 		<ol>
 			{#each workout.steps as step, i (i)}<li>{step}</li>{/each}
 		</ol>
-		{#if onlog && workout.status !== 'skipped'}
+		{#if onlog && correcting}
 			<form onsubmit={submit}>
 				<label>
 					Minuti effettivi
@@ -74,7 +77,14 @@
 			</form>
 			{#if error}<p class="danger" role="alert">{error}</p>{/if}
 		{/if}
-		{@render skip()}
+		<div class="actions">
+			{#if onlog && workout.status !== 'skipped'}
+				<button class="quiet" aria-expanded={correcting} onclick={() => (correcting = !correcting)}>
+					{correcting ? 'Annulla' : 'Durata diversa'}
+				</button>
+			{/if}
+			{@render skip()}
+		</div>
 	{/snippet}
 </LogRow>
 
@@ -95,7 +105,18 @@
 		display: flex;
 		align-items: end;
 		gap: 0.75rem;
-		margin-block: 1.25rem 0.5rem;
+		margin-top: 1rem;
+	}
+
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 1.25rem;
+		margin-top: 0.5rem;
+	}
+
+	.quiet {
+		font-size: 0.875rem;
 	}
 
 	label {

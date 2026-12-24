@@ -105,6 +105,11 @@ section > :last-child {
 	gap: 1rem;
 }
 
+/* Links to other pages, one below the other. */
+.links > a + a {
+	border-top: 1px solid var(--border);
+}
+
 /* A few numbers side by side, each under its name. */
 .stats {
 	display: grid;
@@ -123,6 +128,11 @@ section > :last-child {
 	margin: 0.125rem 0 0;
 	font-size: 1.0625rem;
 	font-weight: 500;
+}
+
+/* A page with a single column stays easy to read on a wide screen. */
+.narrow {
+	max-width: 36rem;
 }
 
 /* Read by screen readers. The open tab already shows the same word. */
