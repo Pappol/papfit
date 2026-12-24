@@ -166,14 +166,14 @@ pub async fn send_due(pool: &SqlitePool, now: Timestamp) -> Result<()> {
         if !due || reminder.kind.is_done(pool, now.date()).await? {
             continue;
         }
-        // Stored first. If the card is full or broken, no reminder is better than one every minute.
-        set_last_sent(pool, reminder.kind, Some(&today)).await?;
-        let sent = send_to_all(pool, &reminder.kind.message(now.date())).await;
-        if !matches!(sent, Ok(true)) {
-            // Without any success it is tried again in a minute.
-            set_last_sent(pool, reminder.kind, reminder.last_sent_on.as_deref()).await?;
+        // If the card is full or broken, no reminder is better than one every minute.
+        set_last_sent(pool, reminder.kind, reminder.last_sent_on.as_deref())
+            .await
+            .context("cannot store that a reminder is sent")?;
+        // Without any success it is tried again in a minute.
+        if send_to_all(pool, &reminder.kind.message(now.date())).await? {
+            set_last_sent(pool, reminder.kind, Some(&today)).await?;
         }
-        sent?;
     }
     Ok(())
 }

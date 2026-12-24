@@ -16,9 +16,11 @@ if [[ -f power-cut && "$*" == *"$(<power-cut)"* ]]; then
 	kill -9 $PPID
 	exit 1
 fi
+[[ -f no-docker ]] && exit 1
 case "$*" in
+	"compose exec"*" --version") [[ -f running ]] && echo "papfit $(<running)"; exit ;;
 	"compose exec"*) [[ -f running ]] || exit 1 ;;&
-	*" backup") echo "a log line"; echo /data/backups/papfit-1.db ;;
+	*" backup") echo "a log line"; echo x >>backups; echo "/data/backups/papfit-$(wc -l <backups).db" ;;
 	"compose up"*) ! grep -qx "$version" broken ;;
 esac
 "#;
@@ -32,13 +34,14 @@ impl Pi {
             fs::create_dir(pi.path().join(dir)).unwrap();
         }
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("deploy/update.sh");
+        // Keeps the permission to run it, because the script also calls itself.
         fs::copy(script, pi.path().join("deploy/update.sh")).unwrap();
         pi.write("bin/docker", DOCKER);
         let executable = fs::Permissions::from_mode(0o755);
         fs::set_permissions(pi.path().join("bin/docker"), executable).unwrap();
         pi.write(".env", "PAPFIT_VERSION=1.0.0\nPAPFIT_UID=1000\n");
         pi.write("broken", broken);
-        pi.write("running", "");
+        pi.write("running", "1.0.0");
         pi
     }
 
@@ -76,8 +79,7 @@ impl Pi {
     }
 
     fn restores(&self) -> usize {
-        let restore = "run --rm -T papfit restore /data/backups/papfit-1.db";
-        self.read("log").matches(restore).count()
+        self.read("log").matches("papfit restore").count()
     }
 }
 
@@ -136,6 +138,48 @@ fn an_interrupted_update_is_finished() {
 }
 
 #[test]
+fn entries_made_after_a_power_cut_are_kept() {
+    let pi = Pi::new("1.1.0");
+    pi.write("power-cut", "compose up");
+    pi.update("1.1.0");
+    // Docker has started the old version again, so the first backup is out of date.
+    pi.update("--resume");
+    pi.assert_finished("1.0.0");
+    assert!(pi.read("log").contains("restore /data/backups/papfit-2.db"));
+
+    let pi = Pi::new("1.1.0");
+    pi.write("power-cut", "compose down");
+    pi.update("1.1.0");
+    pi.update("--resume");
+    assert!(pi.read("log").contains("restore /data/backups/papfit-1.db"));
+}
+
+#[test]
+fn a_version_is_not_blamed_when_docker_fails() {
+    let pi = Pi::new("");
+    pi.write("power-cut", "compose up");
+    pi.update("1.1.0");
+    pi.write("no-docker", "");
+    assert_eq!(pi.update("--resume"), Some(1));
+    assert_eq!(pi.update("1.2.0"), Some(1));
+    assert_eq!(pi.read(".failed-version"), "");
+    fs::remove_file(pi.path().join("no-docker")).unwrap();
+    assert_eq!(pi.update("--resume"), Some(0));
+    pi.assert_finished("1.1.0");
+}
+
+#[test]
+fn an_explicit_version_is_installed_after_an_interrupted_one() {
+    let pi = Pi::new("");
+    pi.write("power-cut", "compose up");
+    pi.update("1.1.0");
+    pi.write(".failed-version", "1.3.0\n");
+    assert_eq!(pi.update("1.2.0"), Some(0));
+    pi.assert_finished("1.2.0");
+    assert_eq!(pi.read(".failed-version"), "1.3.0\n", "still broken");
+}
+
+#[test]
 fn a_power_cut_before_the_update_changes_nothing() {
     let pi = Pi::new("");
     pi.write("power-cut", "compose pull");
@@ -149,10 +193,7 @@ fn a_power_cut_before_the_update_changes_nothing() {
 #[test]
 fn nothing_changes_without_a_backup() {
     let pi = Pi::new("");
-    pi.write(
-        "bin/docker",
-        &DOCKER.replace("/data/backups/papfit-1.db", ""),
-    );
+    pi.write("bin/docker", &DOCKER.replace("/data/backups/", ""));
     assert_eq!(pi.update("1.1.0"), Some(1));
     assert_eq!(pi.read(".env"), "PAPFIT_VERSION=1.0.0\nPAPFIT_UID=1000\n");
     assert!(!pi.read("log").contains("compose up"));

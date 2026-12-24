@@ -66,6 +66,10 @@ impl Backup {
         }
     }
 
+    fn is_from_future(&self, now: Timestamp) -> bool {
+        self.taken_at.duration_since(now) >= DAILY_INTERVAL
+    }
+
     fn parse(path: PathBuf) -> Option<Self> {
         let name = path.file_name()?.to_str()?;
         let (time, kind) = name
@@ -105,10 +109,7 @@ pub fn newest(dir: &Path) -> Result<Option<Backup>> {
 }
 
 fn newest_at(dir: &Path, now: Timestamp) -> Result<Option<Backup>> {
-    let backups = list(dir)?;
-    Ok(backups
-        .into_iter()
-        .find(|b| b.taken_at.duration_since(now) < DAILY_INTERVAL))
+    Ok(list(dir)?.into_iter().find(|b| !b.is_from_future(now)))
 }
 
 /// Copies the live database to `dir`, checks the copy, and removes backups beyond the limit.
@@ -132,7 +133,7 @@ async fn create_at(pool: &SqlitePool, dir: &Path, kind: Kind, now: Timestamp) ->
     fs::rename(&partial, &backup.path)?;
     File::open(dir)?.sync_all()?;
 
-    prune(dir, kind)?;
+    prune(dir, kind, now)?;
     Ok(backup)
 }
 
@@ -164,8 +165,12 @@ fn remove_stale_partials(dir: &Path, now: Timestamp) -> Result<()> {
     Ok(())
 }
 
-fn prune(dir: &Path, kind: Kind) -> Result<()> {
-    let same_kind = list(dir)?.into_iter().filter(|b| b.kind == kind);
+/// Leaves backups from the future alone. When the clock is behind, those are the real ones, and they must
+/// not take the place of the new backup either.
+fn prune(dir: &Path, kind: Kind, now: Timestamp) -> Result<()> {
+    let same_kind = list(dir)?
+        .into_iter()
+        .filter(|b| b.kind == kind && !b.is_from_future(now));
     for old in same_kind.skip(kind.keep()) {
         fs::remove_file(&old.path)?;
     }
@@ -238,17 +243,31 @@ pub async fn restore(backup: &Path, database: &Path) -> Result<Option<PathBuf>> 
     Ok(previous)
 }
 
-/// Restores the newest backup if there is no database at all, for example because the card was damaged.
+/// Restores the newest usable backup if there is no database at all, for example because the card was
+/// damaged.
 ///
-/// Starting empty instead would push out the real backups after some days.
+/// Starting empty instead would push out the real backups after some days, so with only damaged ones it
+/// fails.
 pub async fn restore_missing(database: &Path, backup_dir: &Path) -> Result<()> {
     if database.exists() {
         return Ok(());
     }
-    if let Some(backup) = newest(backup_dir)? {
-        tracing::warn!(backup = %backup.path.display(), "there is no database, restoring a backup");
-        restore(&backup.path, database).await?;
+    // Whatever their date, because the clock can be wrong right after a power cut.
+    let backups = list(backup_dir)?;
+    for backup in &backups {
+        match restore(&backup.path, database).await {
+            Ok(_) => {
+                tracing::warn!(backup = %backup.path.display(), "there was no database, restored a backup");
+                return Ok(());
+            }
+            Err(error) => tracing::error!("cannot restore a backup: {error:#}"),
+        }
     }
+    ensure!(
+        backups.is_empty(),
+        "there is no database and no backup in {} can be restored",
+        backup_dir.display()
+    );
     Ok(())
 }
 
@@ -434,7 +453,23 @@ mod tests {
         restore_missing(&path, &backups).await.unwrap();
         assert_eq!(notes(&path).await, ["a"]);
 
+        // A clock that is behind and a damaged backup do not matter.
+        let damaged = backups.join("papfit-20990101T000000Z-daily.db");
+        fs::write(&damaged, "not a database at all".repeat(100)).unwrap();
+        fs::remove_file(&path).unwrap();
+        restore_missing(&path, &backups).await.unwrap();
+        assert_eq!(notes(&path).await, ["a"]);
+
+        let only_damaged = dir.path().join("only-damaged");
+        fs::create_dir(&only_damaged).unwrap();
+        fs::rename(
+            &damaged,
+            only_damaged.join("papfit-20260101T000000Z-daily.db"),
+        )
+        .unwrap();
         let new_path = dir.path().join("new.db");
+        assert!(restore_missing(&new_path, &only_damaged).await.is_err());
+
         restore_missing(&new_path, &dir.path().join("none"))
             .await
             .unwrap();
@@ -469,9 +504,13 @@ mod tests {
         let (_, pool) = database(&dir).await;
         let backups = dir.path().join("backups");
         let now = time("2026-01-01T03:00:00Z");
-        for at in [time("2031-01-01T03:00:00Z"), now] {
-            assert!(backup_if_due(&pool, &backups, at).await.unwrap().is_some());
+        let future = time("2031-01-01T03:00:00Z");
+        for day in 0..14 {
+            let at = future + SignedDuration::from_hours(24 * day);
+            create_at(&pool, &backups, Kind::Daily, at).await.unwrap();
         }
+        assert!(backup_if_due(&pool, &backups, now).await.unwrap().is_some());
+        assert_eq!(list(&backups).unwrap().len(), 15);
         let newest = newest_at(&backups, now).unwrap().unwrap();
         assert_eq!(newest.taken_at, now);
         let soon = now + SignedDuration::from_hours(1);
