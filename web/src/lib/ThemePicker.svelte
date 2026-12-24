@@ -28,10 +28,6 @@
 	fieldset {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 0.25rem;
 		max-width: 24rem;
-		margin: 0;
-		padding: 0;
-		border: 0;
 	}
 </style>

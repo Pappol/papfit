@@ -41,6 +41,7 @@ export type PlannedMeal = {
 };
 
 export type PlanOrigin = {
+	id: number;
 	/** Why an AI model wrote the plan. Missing for standard plans. */
 	reason: string | null;
 	can_undo: boolean;
@@ -90,9 +91,9 @@ export type Shopping = {
 
 export type Sport = 'walking' | 'cycling' | 'home' | 'running' | 'swimming' | 'other';
 
-export type Season = 'warm' | 'cold';
+type Season = 'warm' | 'cold';
 
-export type Workout = { sport: Sport; name: string; minutes: number; steps: string[] };
+type Workout = { sport: Sport; name: string; minutes: number; steps: string[] };
 
 export type TrainingStatus = {
 	plan:
@@ -176,7 +177,7 @@ export type Reminder = Schedule & {
 
 export type Notifications = { public_key: string; reminders: Reminder[] };
 
-export type Device = {
+type Device = {
 	endpoint: string;
 	p256dh: string;
 	auth: string;
@@ -184,8 +185,7 @@ export type Device = {
 	timezone: string;
 };
 
-/** An error whose message can be shown to the user. */
-export type PatternGroup = { days: number; average: number | null };
+type PatternGroup = { days: number; average: number | null };
 
 export type Pattern = {
 	question:
@@ -206,20 +206,39 @@ export type Patterns = {
 	min_sleep_minutes: number;
 };
 
-export class ApiError extends Error {}
+/** An error whose message can be shown to the user. */
+export class ApiError extends Error {
+	/** Whether the server refused the request, so that sending it again would not help. */
+	readonly isRefusal: boolean;
 
-async function request(method: string, path: string, body?: unknown): Promise<Response> {
+	constructor(message: string, isRefusal = false) {
+		super(message);
+		this.isRefusal = isRefusal;
+	}
+}
+
+type Answer = { status: number; ok: boolean; text: string };
+
+async function request(
+	method: string,
+	path: string,
+	body?: unknown,
+	headers?: Record<string, string>
+): Promise<Answer> {
 	let response: Response;
+	let text: string;
 	try {
 		response = await fetch(`/api/v1${path}`, {
 			method,
 			headers: {
 				...source.headers,
-				...(body === undefined ? {} : { 'content-type': 'application/json' })
+				...(body === undefined ? {} : { 'content-type': 'application/json' }),
+				...headers
 			},
 			body: body === undefined ? undefined : JSON.stringify(body),
 			signal: AbortSignal.timeout(10_000)
 		});
+		text = await response.text();
 	} catch {
 		throw new ApiError('Il server non risponde. Controlla che Tailscale sia connesso.');
 	}
@@ -228,28 +247,42 @@ async function request(method: string, path: string, body?: unknown): Promise<Re
 		location.reload();
 		return new Promise(() => {});
 	}
-	return response;
+	return { status: response.status, ok: response.ok, text };
 }
 
-async function send(method: string, path: string, body?: unknown): Promise<Response> {
-	const response = await request(method, path, body);
-	if (response.ok) return response;
-	const problem = await response.json().catch(() => null);
-	throw new ApiError(problem?.error ?? `Il server ha risposto con l'errore ${response.status}.`);
+/** The message that the server sent with an error, if it sent one. */
+function serverMessage(text: string): string | undefined {
+	try {
+		return JSON.parse(text)?.error;
+	} catch {
+		return undefined;
+	}
 }
+
+async function send(...args: Parameters<typeof request>): Promise<string> {
+	const { status, ok, text } = await request(...args);
+	if (ok) return text;
+	throw new ApiError(
+		serverMessage(text) ?? `Il server ha risposto con l'errore ${status}.`,
+		status >= 400 && status < 500
+	);
+}
+
+const get = async <T>(path: string): Promise<T> => JSON.parse(await send('GET', path));
+
+/** Identifies one thing to add, so that sending it again after a lost answer does not add it twice. */
+export const newKey = () => crypto.getRandomValues(new Uint32Array(4)).join('-');
 
 export async function getHealth(): Promise<Health> {
-	const response = await request('GET', '/health');
+	const { status, ok, text } = await request('GET', '/health');
 	// An unhealthy server answers 503 but still sends its report.
-	if (!response.ok && response.status !== 503) {
-		throw new ApiError(`Il server ha risposto con l'errore ${response.status}.`);
+	if (!ok && status !== 503) {
+		throw new ApiError(`Il server ha risposto con l'errore ${status}.`);
 	}
-	return response.json();
+	return JSON.parse(text);
 }
 
-export async function getWeight(): Promise<Weight> {
-	return (await send('GET', '/weight')).json();
-}
+export const getWeight = () => get<Weight>('/weight');
 
 export async function saveWeighIn(day: string, kg: number) {
 	await send('PUT', `/weight/${day}`, { kg });
@@ -267,30 +300,24 @@ export async function saveBody(body: Body) {
 	await send('PUT', '/body', body);
 }
 
-export async function getDietPlan(): Promise<DietPlan> {
-	return (await send('GET', '/diet/plan')).json();
-}
+export const getDietPlan = () => get<DietPlan>('/diet/plan');
 
 export async function startStandardPlan(starts_on: string) {
 	await send('POST', '/diet/plan/standard', { starts_on });
 }
 
-export async function undoDietPlan(starts_on: string) {
-	await send('POST', '/diet/plan/undo', { starts_on });
+/** The server undoes that plan only once, however often it is asked. */
+export async function undoDietPlan(starts_on: string, plan_id: number) {
+	await send('POST', '/diet/plan/undo', { starts_on, plan_id });
 }
 
-export async function getDay(day: string): Promise<Day> {
-	return (await send('GET', `/diet/days/${day}`)).json();
-}
+export const getDay = (day: string) => get<Day>(`/diet/days/${day}`);
 
 /** Seven days in a row, starting with this one. */
-export async function getNextDays(day: string): Promise<Day[]> {
-	return (await send('GET', `/diet/days/${day}/week`)).json();
-}
+export const getNextDays = (day: string) => get<Day[]>(`/diet/days/${day}/week`);
 
-export async function getAlternatives(day: string, meal: MealKind): Promise<PlannedMeal[]> {
-	return (await send('GET', `/diet/days/${day}/meals/${meal}/alternatives`)).json();
-}
+export const getAlternatives = (day: string, meal: MealKind) =>
+	get<PlannedMeal[]>(`/diet/days/${day}/meals/${meal}/alternatives`);
 
 /** Without a name, the meal goes back to the dish of the plan. */
 export async function swapMeal(day: string, meal: MealKind, name: string | null) {
@@ -304,26 +331,20 @@ export async function logMeal(day: string, meal: MealKind, status: MealStatus | 
 	await (status ? send('PUT', path, { status }) : send('DELETE', path));
 }
 
-export async function addExtra(day: string, name: string, kcal: number) {
-	await send('POST', `/diet/days/${day}/extras`, { name, kcal });
+export async function addExtra(day: string, name: string, kcal: number, key: string) {
+	await send('POST', `/diet/days/${day}/extras`, { name, kcal }, { 'idempotency-key': key });
 }
 
 export async function deleteExtra(id: number) {
 	await send('DELETE', `/diet/extras/${id}`);
 }
 
-export async function getQuickExtras(): Promise<QuickExtra[]> {
-	return (await send('GET', '/diet/quick-extras')).json();
-}
+export const getQuickExtras = () => get<QuickExtra[]>('/diet/quick-extras');
 
 /** The best match first. */
-export async function searchFoods(query: string): Promise<Food[]> {
-	return (await send('GET', `/foods?q=${encodeURIComponent(query)}`)).json();
-}
+export const searchFoods = (query: string) => get<Food[]>(`/foods?q=${encodeURIComponent(query)}`);
 
-export async function getShopping(): Promise<Shopping> {
-	return (await send('GET', '/diet/shopping')).json();
-}
+export const getShopping = () => get<Shopping>('/diet/shopping');
 
 export async function startShopping(starts_on: string, days: number) {
 	await send('PUT', '/diet/shopping', { starts_on, days });
@@ -333,26 +354,21 @@ export async function saveBought(food: string, bought: boolean) {
 	await send('PUT', '/diet/shopping/bought', { food, bought });
 }
 
-export async function getTrainingPlan(): Promise<TrainingStatus> {
-	return (await send('GET', '/training/plan')).json();
-}
+export const getTrainingPlan = () => get<TrainingStatus>('/training/plan');
 
 export async function startTrainingPlan(starts_on: string, level: number) {
 	await send('POST', '/training/plan/standard', { starts_on, level });
 }
 
-export async function undoTrainingPlan(starts_on: string) {
-	await send('POST', '/training/plan/undo', { starts_on });
+/** The server undoes that plan only once, however often it is asked. */
+export async function undoTrainingPlan(starts_on: string, plan_id: number) {
+	await send('POST', '/training/plan/undo', { starts_on, plan_id });
 }
 
-export async function getTrainingDay(day: string): Promise<TrainingDay> {
-	return (await send('GET', `/training/days/${day}`)).json();
-}
+export const getTrainingDay = (day: string) => get<TrainingDay>(`/training/days/${day}`);
 
 /** The week that the day is in, starting on Monday. */
-export async function getTrainingWeek(day: string): Promise<TrainingDay[]> {
-	return (await send('GET', `/training/weeks/${day}`)).json();
-}
+export const getTrainingWeek = (day: string) => get<TrainingDay[]>(`/training/weeks/${day}`);
 
 /** Without a status, the workout goes back to being only planned. */
 export async function logWorkout(day: string, status: WorkoutStatus | null, minutes?: number) {
@@ -360,17 +376,20 @@ export async function logWorkout(day: string, status: WorkoutStatus | null, minu
 	await (status ? send('PUT', path, { status, minutes }) : send('DELETE', path));
 }
 
-export async function addSession(day: string, sport: Sport, minutes: number) {
-	await send('POST', `/training/days/${day}/sessions`, { sport, minutes });
+export async function addSession(day: string, sport: Sport, minutes: number, key: string) {
+	await send(
+		'POST',
+		`/training/days/${day}/sessions`,
+		{ sport, minutes },
+		{ 'idempotency-key': key }
+	);
 }
 
 export async function deleteSession(id: number) {
 	await send('DELETE', `/training/sessions/${id}`);
 }
 
-export async function getSleep(): Promise<Sleep> {
-	return (await send('GET', '/sleep')).json();
-}
+export const getSleep = () => get<Sleep>('/sleep');
 
 export async function saveNight(day: string, rest: Rest) {
 	await send('PUT', `/sleep/nights/${day}`, rest);
@@ -384,13 +403,9 @@ export async function saveSleepMinimum(minutes: number) {
 	await send('PUT', '/sleep/minimum', { minutes });
 }
 
-export async function getReport(day: string): Promise<Report> {
-	return (await send('GET', `/report/${day}`)).json();
-}
+export const getReport = (day: string) => get<Report>(`/report/${day}`);
 
-export async function getPatterns(today: string): Promise<Patterns> {
-	return (await send('GET', `/patterns/${today}`)).json();
-}
+export const getPatterns = (today: string) => get<Patterns>(`/patterns/${today}`);
 
 export async function startExample(today: string) {
 	await send('POST', '/example', { today });
@@ -400,9 +415,7 @@ export async function stopExample() {
 	await send('DELETE', '/example');
 }
 
-export async function getNotifications(): Promise<Notifications> {
-	return (await send('GET', '/notifications')).json();
-}
+export const getNotifications = () => get<Notifications>('/notifications');
 
 export async function saveDevice(device: Device) {
 	await send('PUT', '/notifications/device', device);

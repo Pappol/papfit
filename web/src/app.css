@@ -59,6 +59,13 @@ p {
 	margin: 0 0 0.75rem;
 }
 
+/* No list here has bullets. */
+ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
 section {
 	padding-block: 1.75rem;
 	border-top: 1px solid var(--border);
@@ -164,11 +171,32 @@ summary::-webkit-details-marker {
 
 summary svg {
 	color: var(--text-muted);
+}
+
+/* The arrow of whatever opens turns around. */
+:is(summary, [aria-expanded]) svg {
 	transition: transform 150ms;
 }
 
-[open] > summary svg {
+:is([open] > summary, [aria-expanded='true']) svg {
 	transform: rotate(180deg);
+}
+
+/* The line under a name that says more and opens the rest. */
+.about {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	margin-top: 0.125rem;
+	color: var(--text-muted);
+	font-size: 0.875rem;
+	font-weight: 400;
+}
+
+/* What belongs to the day or week before, while another loads. A quick answer never shows this. */
+.stale {
+	opacity: 0.4;
+	transition: opacity 150ms 200ms;
 }
 
 /* One option of a few, drawn over an invisible radio button or checkbox that fills it. */
@@ -202,54 +230,6 @@ summary svg {
 	cursor: pointer;
 }
 
-/* Larger text can make a table wider than a phone. */
-.scroll {
-	position: relative;
-	overflow-x: auto;
-}
-
-/* Every entry that was logged, with a way to delete it. */
-.history {
-	width: 100%;
-	max-width: 36rem;
-	border-collapse: collapse;
-	font-size: 0.9375rem;
-	font-variant-numeric: tabular-nums;
-}
-
-.history :is(th, td) {
-	padding: 0 0 0 0.5rem;
-	border-bottom: 1px solid var(--border);
-	text-align: right;
-	white-space: nowrap;
-}
-
-.history th {
-	padding-block: 0.5rem;
-	color: var(--text-muted);
-	font-size: 0.875rem;
-	font-weight: 400;
-}
-
-.history .month {
-	padding-top: 1.75rem;
-	color: var(--text);
-	font-weight: 600;
-}
-
-.history .month::first-letter {
-	text-transform: uppercase;
-}
-
-.history :is(th, td):first-child {
-	padding-left: 0;
-	text-align: left;
-}
-
-.history button {
-	color: var(--text-muted);
-}
-
 a {
 	color: inherit;
 	text-decoration-color: var(--control);
@@ -257,6 +237,21 @@ a {
 }
 
 label {
+	color: var(--text-muted);
+	font-size: 0.875rem;
+}
+
+fieldset {
+	display: grid;
+	gap: 0.25rem;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+legend {
+	margin-bottom: 0.375rem;
+	padding: 0;
 	color: var(--text-muted);
 	font-size: 0.875rem;
 }

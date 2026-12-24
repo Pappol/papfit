@@ -1,35 +1,24 @@
 <script lang="ts">
-	import { getWeight, type Weight } from '#lib/api.ts';
+	import { getWeight } from '#lib/api.ts';
 	import BackLink from '#lib/BackLink.svelte';
 	import { formatKg } from '#lib/format.ts';
 	import GoalForm from '#lib/GoalForm.svelte';
 	import Problem from '#lib/Problem.svelte';
-	import { Task } from '#lib/task.svelte.ts';
+	import { View } from '#lib/view.svelte.ts';
 	import WeightMilestones from '#lib/WeightMilestones.svelte';
 
-	let weight = $state.raw<Weight>();
+	const view = new View(getWeight);
+	const { task } = view;
+	const weight = $derived(view.data);
 	let editing = $state(false);
-	const task = new Task();
 
 	const latest = $derived(weight?.weigh_ins.at(-1));
 
-	async function refresh() {
-		weight = await getWeight();
-	}
-
 	async function saved() {
-		await task.run(refresh);
+		await view.load();
 		editing = false;
 	}
-
-	function refreshWhenVisible() {
-		if (document.visibilityState === 'visible') task.refresh(refresh);
-	}
-
-	task.run(refresh);
 </script>
-
-<svelte:document onvisibilitychange={refreshWhenVisible} />
 
 <svelte:head><title>Obiettivo · Papfit</title></svelte:head>
 

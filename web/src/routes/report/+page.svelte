@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getReport, type Report } from '#lib/api.ts';
+	import { clock } from '#lib/clock.svelte.ts';
 	import {
 		addDays,
 		formatChange,
@@ -14,18 +15,19 @@
 	import Meter from '#lib/Meter.svelte';
 	import PeriodHeader from '#lib/PeriodHeader.svelte';
 	import Problem from '#lib/Problem.svelte';
-	import { Task } from '#lib/task.svelte.ts';
+	import { View } from '#lib/view.svelte.ts';
 
 	/** Opens on the last week that is complete, which on a Sunday is the one that ends today. */
-	const lastSunday = addDays(today(), -((weekdayIndex(today()) + 1) % 7));
-	let sunday = $state(lastSunday);
+	let sunday = $state(addDays(today(), -((weekdayIndex(today()) + 1) % 7)));
+	const view = new View(
+		(sunday) => getReport(sunday > today() ? today() : sunday),
+		() => sunday
+	);
+	const { task } = view;
 	/** Stays on screen, dimmed, while another week loads. */
-	let loaded = $state.raw<{ sunday: string; report: Report }>();
-	const task = new Task();
+	const report = $derived(view.shown);
 
-	const current = $derived(loaded?.sunday === sunday);
-	const report = $derived(current || !task.error ? loaded?.report : undefined);
-	const inProgress = $derived(sunday > today());
+	const inProgress = $derived(sunday > clock.today);
 	const monday = $derived(addDays(sunday, -6));
 	const dates = $derived.by(() => {
 		const month = (day: string) => formatDay(day, { month: 'short' });
@@ -46,22 +48,6 @@
 			...(planned_meals ? [`Saltati: ${skipped_meals}`] : []),
 			extras ? `Extra: ${extras}, ${formatKcal(extras_kcal)}` : 'Nessun extra'
 		].join(' · ');
-
-	const load = () =>
-		task.run(async () => {
-			const requested = sunday;
-			const report = await getReport(requested > today() ? today() : requested);
-			// A slow answer must not replace the week that was opened after it.
-			if (requested === sunday) loaded = { sunday: requested, report };
-		});
-
-	function show(newSunday: string) {
-		sunday = newSunday;
-		task.clear();
-		load();
-	}
-
-	load();
 </script>
 
 <svelte:head><title>Report settimanale, {dates} · Papfit</title></svelte:head>
@@ -86,13 +72,11 @@
 			subtitle={inProgress ? 'Report settimanale, in corso' : 'Report settimanale'}
 			previousLabel="Settimana precedente"
 			nextLabel="Settimana successiva"
-			onprevious={() => show(addDays(sunday, -7))}
-			onnext={inProgress || (sunday === today() && sunday === lastSunday)
-				? undefined
-				: () => show(addDays(sunday, 7))}
+			onprevious={() => (sunday = addDays(sunday, -7))}
+			onnext={sunday < clock.today ? () => (sunday = addDays(sunday, 7)) : undefined}
 		/>
 		{#if report}
-			<div class={{ stale: !current }}>
+			<div class={{ stale: !view.data }}>
 				{#if isEmpty}
 					<p class="prose">In questa settimana non c'è ancora niente di segnato.</p>
 				{:else if report.weight?.change_kg != null}
@@ -125,7 +109,7 @@
 
 	{#if report && !isEmpty}
 		{const { diet, training, sleep } = $derived(report)}
-		<div class={{ stale: !current }}>
+		<div class={{ stale: !view.data }}>
 			{@render section(
 				'Pasti',
 				diet.planned_meals ? `${diet.eaten_meals} di ${diet.planned_meals}` : 'Nessun piano',
@@ -160,11 +144,6 @@
 </div>
 
 <style>
-	.stale {
-		opacity: 0.4;
-		transition: opacity 150ms 200ms;
-	}
-
 	.figure + .prose {
 		margin-top: 1.25rem;
 	}

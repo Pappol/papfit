@@ -42,7 +42,6 @@
 
 	h2 {
 		margin-bottom: 0;
-		font-size: 1.125rem;
 	}
 
 	.sign {

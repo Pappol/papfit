@@ -3,14 +3,17 @@ import { deleteDevice, getNotifications, saveDevice } from '#lib/api.ts';
 /** Remembers that the user wants notifications here, to notice when the browser drops them. */
 const WANTED = 'notifications-wanted';
 
-export type Support = 'supported' | 'needs-home-screen' | 'unsupported';
+type Support = 'supported' | 'needs-home-screen' | 'unsupported';
 
 export function support(): Support {
 	if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) {
 		return 'supported';
 	}
-	// iOS only offers notifications to apps opened from the Home Screen.
-	return /iPhone|iPad/.test(navigator.userAgent) ? 'needs-home-screen' : 'unsupported';
+	// iOS only offers notifications to apps opened from the Home Screen. An iPad says it is a Mac.
+	const { userAgent, maxTouchPoints } = navigator;
+	const isIos =
+		/iPhone|iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
+	return isIos ? 'needs-home-screen' : 'unsupported';
 }
 
 export async function currentSubscription(): Promise<PushSubscription | null> {
@@ -50,9 +53,9 @@ export async function turnOn(): Promise<PushSubscription | null> {
 }
 
 export async function turnOff(subscription: PushSubscription) {
-	localStorage.removeItem(WANTED);
 	await deleteDevice(subscription.endpoint);
 	await subscription.unsubscribe();
+	localStorage.removeItem(WANTED);
 }
 
 /**

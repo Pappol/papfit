@@ -1,37 +1,20 @@
 <script lang="ts">
-	import { getSleep, type Sleep } from '#lib/api.ts';
-	import { addDays, formatDuration, formatNumber, today } from '#lib/format.ts';
+	import { getSleep } from '#lib/api.ts';
+	import { clock } from '#lib/clock.svelte.ts';
+	import { addDays, averageRest, formatDuration, formatNumber } from '#lib/format.ts';
 	import LinkRow from '#lib/LinkRow.svelte';
 	import Problem from '#lib/Problem.svelte';
 	import SleepChart from '#lib/SleepChart.svelte';
-	import { Task } from '#lib/task.svelte.ts';
+	import { View } from '#lib/view.svelte.ts';
 
-	let sleep = $state.raw<Sleep>();
-	const task = new Task();
-
-	let currentDay = $state(today());
+	const view = new View(getSleep);
+	const { task } = view;
+	const sleep = $derived(view.data);
 
 	/** The last seven days. */
-	const recent = $derived(sleep?.nights.filter((n) => n.day > addDays(currentDay, -7)) ?? []);
+	const recent = $derived(sleep?.nights.filter((n) => n.day > addDays(clock.today, -7)) ?? []);
 	const enough = $derived(recent.filter((n) => n.minutes >= (sleep?.min_minutes ?? 0)).length);
-
-	const average = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
-
-	async function refresh() {
-		sleep = await getSleep();
-	}
-
-	// iOS keeps a Home Screen app in memory, so refresh when it comes back into view.
-	function refreshWhenVisible() {
-		if (document.visibilityState !== 'visible') return;
-		currentDay = today();
-		task.refresh(refresh);
-	}
-
-	task.run(refresh);
 </script>
-
-<svelte:document onvisibilitychange={refreshWhenVisible} />
 
 <svelte:head><title>Sonno · Papfit</title></svelte:head>
 
@@ -42,9 +25,8 @@
 {#if sleep}
 	<section>
 		{#if recent.length}
-			<p class="figure">
-				{formatDuration(average(recent.map((n) => n.minutes)))}
-			</p>
+			{const { minutes, quality } = $derived(averageRest(recent))}
+			<p class="figure">{formatDuration(minutes)}</p>
 			<p class="muted">Media degli ultimi 7 giorni</p>
 			<dl class="stats">
 				<div>
@@ -53,7 +35,7 @@
 				</div>
 				<div>
 					<dt>Soddisfazione</dt>
-					<dd>{formatNumber(average(recent.map((n) => n.quality)))} su 5</dd>
+					<dd>{formatNumber(quality)} su 5</dd>
 				</div>
 			</dl>
 		{:else}
@@ -83,11 +65,6 @@
 {/if}
 
 <style>
-	h1 + section {
-		padding-top: 0;
-		border-top: 0;
-	}
-
 	/* Hours and minutes are longer than other figures, and must fit on one line of a phone. */
 	.figure {
 		margin-bottom: 0.5rem;

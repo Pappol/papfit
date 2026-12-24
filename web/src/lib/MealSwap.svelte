@@ -117,10 +117,9 @@
 	}
 
 	ul {
-		margin: 0 0 0.25rem;
-		padding: 0 0 0 1rem;
+		margin-bottom: 0.25rem;
+		padding-left: 1rem;
 		border-left: 1px solid var(--control);
-		list-style: none;
 	}
 
 	li + li {

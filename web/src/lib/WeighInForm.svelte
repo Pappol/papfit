@@ -1,51 +1,34 @@
 <script lang="ts">
-	import { errorMessage, saveWeighIn, type WeighIn } from '#lib/api.ts';
-	import { formatDate, formatKg, parseNumber, today } from '#lib/format.ts';
+	import { saveWeighIn, type WeighIn } from '#lib/api.ts';
+	import { clock } from '#lib/clock.svelte.ts';
+	import { Form } from '#lib/form.svelte.ts';
+	import { formatDate, formatKg, parseNumber } from '#lib/format.ts';
 
 	let { weighIns, onsaved }: { weighIns: WeighIn[]; onsaved: () => Promise<void> } = $props();
 
-	let currentDay = $state(today());
-	let day = $state(today());
+	/** Missing for today. The app can stay open overnight, and a weight must not land on yesterday unnoticed. */
+	let otherDay = $state<string>();
+	const day = $derived(otherDay ?? clock.today);
 	let text = $state('');
-	let saving = $state(false);
-	let error = $state('');
 	let saved = $state('');
 
 	const existing = $derived(weighIns.find((w) => w.day === day));
 
-	// The app can stay open overnight, and a weight must not land on yesterday unnoticed.
-	function followToday() {
-		if (document.visibilityState !== 'visible') return;
-		if (day === currentDay) day = today();
-		currentDay = today();
-	}
-
-	async function submit(event: SubmitEvent) {
-		event.preventDefault();
-		error = saved = '';
+	const form = new Form(() => {
+		saved = '';
 		const kg = parseNumber(text);
-		if (kg === null) {
-			error = 'Inserisci il peso come numero, per esempio 80,5.';
-			return;
-		}
-		saving = true;
-		try {
+		if (kg === null) return 'Inserisci il peso come numero, per esempio 80,5.';
+		return async () => {
 			await saveWeighIn(day, kg);
 			saved = `Peso salvato in data ${formatDate(day)}.`;
 			text = '';
 			await onsaved();
-		} catch (problem) {
-			error = errorMessage(problem);
-		} finally {
-			saving = false;
-		}
-	}
+		};
+	});
 </script>
 
-<svelte:document onvisibilitychange={followToday} />
-
 <div>
-	<form onsubmit={submit} oninput={() => (saved = '')}>
+	<form onsubmit={form.submit} oninput={() => (saved = '')}>
 		<label>
 			Peso (kg)
 			<input
@@ -57,14 +40,20 @@
 				bind:value={text}
 			/>
 		</label>
-		<button class="primary" disabled={saving}>{existing ? 'Sostituisci' : 'Salva'}</button>
+		<button class="primary" disabled={form.saving}>{existing ? 'Sostituisci' : 'Salva'}</button>
 		<label class="date">
-			{day === currentDay ? 'Oggi,' : 'In data'}
-			<input type="date" aria-label="Data" required max={currentDay} bind:value={day} />
+			{day === clock.today ? 'Oggi,' : 'In data'}
+			<input
+				type="date"
+				aria-label="Data"
+				required
+				max={clock.today}
+				bind:value={() => day, (value) => (otherDay = value === clock.today ? undefined : value)}
+			/>
 		</label>
 	</form>
-	{#if error}
-		<p class="danger" role="alert">{error}</p>
+	{#if form.error}
+		<p class="danger" role="alert">{form.error}</p>
 	{:else if saved}
 		<p class="muted" role="status">{saved}</p>
 	{:else if existing}
@@ -104,7 +93,6 @@
 		padding: 0;
 		border: 0;
 		background: none;
-		font-size: 1rem;
 		text-decoration: underline;
 		text-decoration-color: var(--control);
 		text-underline-offset: 0.2em;

@@ -6,7 +6,7 @@
 	let {
 		workout,
 		label,
-		startsOpen = false,
+		startsOpen,
 		busy,
 		onlog
 	}: {
@@ -19,8 +19,6 @@
 		onlog?: (status: WorkoutStatus | null, minutes?: number) => void;
 	} = $props();
 
-	// svelte-ignore state_referenced_locally
-	let open = $state(startsOpen);
 	/** Whether the field for another duration is open. */
 	let correcting = $state(false);
 	let text = $state('');
@@ -49,11 +47,10 @@
 	name={workout.name}
 	about={label ? `${label}, ${effort}` : effort}
 	status={workout.status}
-	{open}
+	{startsOpen}
 	{busy}
 	doneLabel="Fatta"
 	skipLabel="Salta questa attività"
-	ontoggle={() => (open = !open)}
 	{onlog}
 >
 	{#snippet children(skip)}
