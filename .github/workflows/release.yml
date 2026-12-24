@@ -9,17 +9,29 @@ on:
 permissions:
   contents: read
 
+# One at a time, so that a second merge can't interrupt a release that is being published.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   version:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
       is_new: ${{ steps.version.outputs.is_new }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: version
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Cannot read the version from Cargo.toml."
+            exit 1
+          fi
           tag=$(git ls-remote --tags origin "refs/tags/v$version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "is_new=$([ -z "$tag" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
@@ -31,18 +43,18 @@ jobs:
     needs: [version, ci]
     if: needs.version.outputs.is_new == 'true'
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
     permissions:
       contents: write
       packages: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: image
           path: ${{ runner.temp }}
-      - uses: docker/login-action@v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -54,8 +66,10 @@ jobs:
             docker tag ghcr.io/pappol/papfit:ci "ghcr.io/pappol/papfit:$tag"
             docker push "ghcr.io/pappol/papfit:$tag"
           done
+      # The Raspberry Pi installs a version once its release exists, so this must stay the last step.
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Papfit $VERSION" --generate-notes

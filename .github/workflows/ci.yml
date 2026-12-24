@@ -15,26 +15,36 @@ concurrency:
 jobs:
   server:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Pull requests can read the cache of main, but main can't read theirs.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- --deny warnings
       - run: cargo test --locked
+      - run: shellcheck deploy/*.sh
 
   web:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run lint
       - run: npm run check
       - run: npm run build
@@ -42,12 +52,21 @@ jobs:
   image:
     # The same processor type as the Raspberry Pi.
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    env:
+      DOCKER_BUILD_RECORD_UPLOAD: false
+      DOCKER_BUILD_SUMMARY: false
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # The machine is thrown away after the job, so tidying it up only costs time.
+          cleanup: false
       - id: version
         run: echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@v7
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           load: true
@@ -59,19 +78,23 @@ jobs:
             org.opencontainers.image.licenses=MIT
           cache-from: type=gha
       - name: Start it the way the Raspberry Pi does
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir data
           printf 'PAPFIT_VERSION=ci\nPAPFIT_UID=%s\nPAPFIT_GID=%s\n' "$(id -u)" "$(id -g)" > .env
           docker compose up --detach --wait --wait-timeout 60
-          curl --fail --silent --show-error http://127.0.0.1:8080/api/v1/health
-          curl --fail --silent --show-error http://127.0.0.1:8080/ | grep --quiet '<title>\|_app'
+          health=$(curl --fail --silent --show-error http://127.0.0.1:8080/api/v1/health)
+          page=$(curl --fail --silent --show-error http://127.0.0.1:8080/)
+          [[ $health == *"\"version\":\"$VERSION\""* ]]
+          [[ $page == *_app* ]]
       - if: failure()
         run: docker compose logs
       # Pull requests can read the cache of main, so only main saves it. Only the dependencies are worth
       # saving, because our own code changes every time. A failed save must not stop a release.
       - name: Save the compiled dependencies
         if: github.ref == 'refs/heads/main'
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           target: dependencies
@@ -81,8 +104,9 @@ jobs:
       - if: github.ref == 'refs/heads/main'
         run: docker save ghcr.io/pappol/papfit:ci --output "$RUNNER_TEMP/image.tar"
       - if: github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image
           path: ${{ runner.temp }}/image.tar
+          if-no-files-found: error
           retention-days: 1
