@@ -104,7 +104,7 @@ the copy runs when it wakes up.
 deploy/install-auto-update.sh
 ```
 
-Every 10 minutes the Pi looks for a new release. If there is one, it backs up the database, installs the
+Every 3 minutes the Pi looks for a new release. If there is one, it backs up the database, installs the
 release and restarts Papfit. If the new version doesn't start, it goes back to the previous version and
 restores that backup, and then waits for the next release.
 
