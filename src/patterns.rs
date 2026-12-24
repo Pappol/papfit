@@ -14,7 +14,9 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    AppState, diet,
+    AppState,
+    dates::period,
+    diet,
     error::ApiError,
     sleep,
     training::{self, TrainingDay, WorkoutStatus},
@@ -135,19 +137,20 @@ async fn load_days(
     let nights = sleep::load_nights(pool, first, today).await?;
     let night_of = |day: Date| nights.iter().find(|n| n.day == day).map(|n| n.rest);
 
+    // Today would be the last one.
+    let last = today.yesterday()?;
+    let meals = diet::load_days(pool, first, last).await?;
+    let workouts = training::load_days(pool, first, last).await?;
+
     let mut days = Vec::new();
-    for day in first.series(1.day()).take_while(|day| *day < today) {
-        let meals = diet::load_day(pool, day).await?;
-        let (eaten, skipped) = meals.count_logged();
+    for ((day, meals), workouts) in period(first, last).zip(meals).zip(workouts) {
         // Without extras, only a day with every meal logged says that there were none. The others are
         // left out even with extras, or they would raise the average.
-        let is_complete = !meals.meals.is_empty() && eaten + skipped == meals.meals.len();
-        let workouts = training::load_day(pool, day).await?;
+        let is_complete = !meals.meals.is_empty() && meals.is_logged();
         days.push(LoggedDay {
             is_weekend: day.weekday().to_monday_zero_offset() >= 5,
             short_night: night_of(day).map(|rest| rest.minutes < min_sleep_minutes),
-            extras_kcal: is_complete
-                .then(|| meals.extras.iter().map(|e| e.kcal).sum::<i64>() as f64),
+            extras_kcal: is_complete.then(|| meals.extras_kcal() as f64),
             workout_done: workouts
                 .planned
                 .as_ref()

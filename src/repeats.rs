@@ -9,7 +9,7 @@ use serde::Deserialize;
 use sqlx::{AssertSqlSafe, SqlitePool};
 use utoipa::ToSchema;
 
-use crate::{error::ApiError, weight::check_not_future};
+use crate::{dates::check_not_future, error::ApiError};
 
 const MAX_KEY_LENGTH: usize = 64;
 

@@ -108,6 +108,8 @@ Every 10 minutes the Pi looks for a new release. If there is one, it backs up th
 release and restarts Papfit. If the new version doesn't start, it goes back to the previous version and
 restores that backup, and then waits for the next release.
 
+If the power goes out during an update, the next check finishes it or goes back.
+
 The Pi asks GitHub, so nothing on the Pi is opened to the internet. It also means that whoever can merge
 to `main` on GitHub decides what runs on your Pi, so protect your GitHub account with two-factor
 authentication.
@@ -139,3 +141,6 @@ docker compose up --detach --wait
 
 The database that you replace is kept in `data`, with `before-restore` in its name. Try this once before
 you rely on it.
+
+If `data/papfit.db` is missing when Papfit starts, it restores the newest backup by itself. To start over
+with no data, move `data/backups` away as well.

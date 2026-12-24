@@ -1,5 +1,7 @@
 //! The weekly training plan and the sessions that were done.
 
+use std::collections::HashMap;
+
 use axum::{
     Json,
     extract::{Path, State},
@@ -7,16 +9,17 @@ use axum::{
 };
 use jiff::{ToSpan, civil::Date};
 use serde::{Deserialize, Serialize};
-use sqlx::{AssertSqlSafe, SqlitePool};
+use sqlx::{AssertSqlSafe, SqlitePool, types::Json as SqlJson};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     AppState,
-    error::{ApiError, ErrorBody},
+    dates::{self, check_not_future, monday_of, period, utc_today},
+    error::{ApiError, ErrorBody, check_range},
     repeats::{self, RequestKey, Undo},
     standard_training::{self, LEVELS},
-    weight::{self, check_not_future, check_range, utc_today},
+    weight,
 };
 
 /// The next level is suggested after this many days in which most workouts were done.
@@ -104,21 +107,38 @@ impl TrainingPlan {
     pub fn minutes(&self) -> i64 {
         self.week.iter().flatten().map(|w| w.minutes).sum()
     }
+
+    fn workout_of(&self, day: Date) -> Option<&Workout> {
+        let index = day.weekday().to_monday_zero_offset() as usize;
+        self.week.get(index)?.as_ref()
+    }
 }
 
 const PLAN_QUERY: &str = "SELECT id, starts_on, level, season, week, reason, \
     undo_id IS NOT NULL AS can_undo FROM training_plan";
 
+/// The plans that apply on at least one day of a period, newest first. Each day has the newest plan
+/// that started by then.
+async fn load_plans(
+    pool: &SqlitePool,
+    from: Date,
+    to: Date,
+) -> Result<Vec<TrainingPlan>, sqlx::Error> {
+    sqlx::query_as(AssertSqlSafe(format!(
+        "{PLAN_QUERY} WHERE starts_on <= ? AND id >= \
+         coalesce((SELECT max(id) FROM training_plan WHERE starts_on <= ?), 0) ORDER BY id DESC"
+    )))
+    .bind(to.to_string())
+    .bind(from.to_string())
+    .fetch_all(pool)
+    .await
+}
+
 pub async fn load_plan_for(
     pool: &SqlitePool,
     day: Date,
 ) -> Result<Option<TrainingPlan>, sqlx::Error> {
-    sqlx::query_as(AssertSqlSafe(format!(
-        "{PLAN_QUERY} WHERE starts_on <= ? ORDER BY id DESC LIMIT 1"
-    )))
-    .bind(day.to_string())
-    .fetch_optional(pool)
-    .await
+    Ok(load_plans(pool, day, day).await?.into_iter().next())
 }
 
 pub async fn load_latest_plan(pool: &SqlitePool) -> Result<Option<TrainingPlan>, sqlx::Error> {
@@ -180,12 +200,6 @@ async fn undo_plan(
     .await
 }
 
-async fn load_planned(pool: &SqlitePool, day: Date) -> Result<Option<Workout>, sqlx::Error> {
-    let index = day.weekday().to_monday_zero_offset() as usize;
-    let plan = load_plan_for(pool, day).await?;
-    Ok(plan.and_then(|mut p| p.week.get_mut(index).and_then(Option::take)))
-}
-
 #[derive(Serialize, ToSchema)]
 struct TrainingStatus {
     plan: Option<TrainingPlan>,
@@ -213,22 +227,19 @@ async fn get_plan(State(state): State<AppState>) -> Result<Json<TrainingStatus>,
     }))
 }
 
-async fn suggest_level(pool: &SqlitePool, plan: &TrainingPlan) -> anyhow::Result<Option<i64>> {
+async fn suggest_level(pool: &SqlitePool, plan: &TrainingPlan) -> Result<Option<i64>, sqlx::Error> {
     // Today is not over yet.
     let from = utc_today() - REVIEW_DAYS.days();
     // An AI model decides about its own plans.
-    if plan.reason.is_some()
-        || plan.level >= LEVELS as i64
-        || plan.starts_on.parse::<Date>()? > from
+    if plan.reason.is_some() || plan.level >= LEVELS as i64 || dates::parse(&plan.starts_on)? > from
     {
         return Ok(None);
     }
     let (mut planned, mut done) = (0, 0);
-    for offset in 0..REVIEW_DAYS {
-        if let Some(workout) = load_day(pool, from + offset.days()).await?.planned {
-            planned += 1;
-            done += i32::from(workout.status == Some(WorkoutStatus::Done));
-        }
+    let days = load_days(pool, from, from + (REVIEW_DAYS - 1).days()).await?;
+    for workout in days.iter().filter_map(|day| day.planned.as_ref()) {
+        planned += 1;
+        done += i32::from(workout.status == Some(WorkoutStatus::Done));
     }
     let ready = f64::from(done) >= f64::from(planned) * READY_SHARE;
     Ok(ready.then_some(plan.level + 1))
@@ -299,7 +310,7 @@ pub struct Session {
 #[derive(Serialize, ToSchema)]
 pub struct TrainingDay {
     #[schema(value_type = String, format = Date)]
-    day: Date,
+    pub day: Date,
     /// Missing on rest days and without a plan.
     pub planned: Option<DayWorkout>,
     pub sessions: Vec<Session>,
@@ -308,52 +319,82 @@ pub struct TrainingDay {
 
 #[derive(sqlx::FromRow)]
 struct LogRow {
+    day: String,
     id: i64,
     sport: Sport,
     status: WorkoutStatus,
     minutes: i64,
     kcal: Option<i64>,
-    planned: Option<String>,
+    planned: Option<SqlJson<Workout>>,
 }
 
-pub async fn load_day(pool: &SqlitePool, day: Date) -> anyhow::Result<TrainingDay> {
-    let rows: Vec<LogRow> = sqlx::query_as(
-        "SELECT id, sport, status, minutes, kcal, planned FROM training_log WHERE day = ? ORDER BY id",
-    )
-    .bind(day.to_string())
-    .fetch_all(pool)
-    .await?;
-    let mut planned = load_planned(pool, day).await?.map(|workout| DayWorkout {
-        workout,
-        status: None,
-        done_minutes: 0,
-        kcal: None,
-    });
-    let mut sessions = Vec::new();
-    for row in rows {
-        match row.planned {
-            Some(copy) => {
-                planned = Some(DayWorkout {
-                    workout: serde_json::from_str(&copy)?,
-                    status: Some(row.status),
-                    done_minutes: row.minutes,
+impl TrainingDay {
+    fn new(day: Date, plan: Option<&TrainingPlan>, rows: Vec<LogRow>) -> Self {
+        let mut planned = plan
+            .and_then(|plan| plan.workout_of(day))
+            .map(|workout| DayWorkout {
+                workout: workout.clone(),
+                status: None,
+                done_minutes: 0,
+                kcal: None,
+            });
+        let mut sessions = Vec::new();
+        for row in rows {
+            match row.planned {
+                Some(SqlJson(workout)) => {
+                    planned = Some(DayWorkout {
+                        workout,
+                        status: Some(row.status),
+                        done_minutes: row.minutes,
+                        kcal: row.kcal,
+                    });
+                }
+                None => sessions.push(Session {
+                    id: row.id,
+                    sport: row.sport,
+                    minutes: row.minutes,
                     kcal: row.kcal,
-                });
+                }),
             }
-            None => sessions.push(Session {
-                id: row.id,
-                sport: row.sport,
-                minutes: row.minutes,
-                kcal: row.kcal,
-            }),
+        }
+        Self {
+            day,
+            planned,
+            sessions,
+            has_plan: plan.is_some(),
         }
     }
-    Ok(TrainingDay {
-        day,
-        planned,
-        sessions,
-        has_plan: load_plan_for(pool, day).await?.is_some(),
-    })
+}
+
+/// Every day of a period, oldest first.
+pub async fn load_days(
+    pool: &SqlitePool,
+    from: Date,
+    to: Date,
+) -> Result<Vec<TrainingDay>, sqlx::Error> {
+    let plans = load_plans(pool, from, to).await?;
+    let rows: Vec<LogRow> = sqlx::query_as(
+        "SELECT day, id, sport, status, minutes, kcal, planned FROM training_log \
+         WHERE day BETWEEN ? AND ? ORDER BY id",
+    )
+    .bind(from.to_string())
+    .bind(to.to_string())
+    .fetch_all(pool)
+    .await?;
+    let mut logged: HashMap<String, Vec<LogRow>> = HashMap::new();
+    for row in rows {
+        logged.entry(row.day.clone()).or_default().push(row);
+    }
+    let days = period(from, to).map(|day| {
+        let key = day.to_string();
+        let plan = plans.iter().find(|plan| plan.starts_on <= key);
+        TrainingDay::new(day, plan, logged.remove(&key).unwrap_or_default())
+    });
+    Ok(days.collect())
+}
+
+async fn load_day(pool: &SqlitePool, day: Date) -> Result<TrainingDay, sqlx::Error> {
+    Ok(load_days(pool, day, day).await?.remove(0))
 }
 
 /// Get the workout of a day and what was done.
@@ -381,15 +422,9 @@ async fn get_week(
     State(state): State<AppState>,
     Path(day): Path<Date>,
 ) -> Result<Json<Vec<TrainingDay>>, ApiError> {
-    let mut week = Vec::with_capacity(7);
-    for day in monday_of(day)?.series(1.day()).take(7) {
-        week.push(load_day(&state.pool, day).await?);
-    }
-    Ok(Json(week))
-}
-
-pub fn monday_of(day: Date) -> Result<Date, jiff::Error> {
-    day.checked_sub(i64::from(day.weekday().to_monday_zero_offset()).days())
+    let monday = monday_of(day)?;
+    let sunday = monday.saturating_add(6.days());
+    Ok(Json(load_days(&state.pool, monday, sunday).await?))
 }
 
 async fn estimate(

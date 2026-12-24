@@ -78,6 +78,18 @@ async fn openapi_describes_the_health_endpoint() {
 }
 
 #[tokio::test]
+async fn answers_are_compressed_for_browsers() {
+    let dir = TempDir::new().unwrap();
+    let request = Request::builder()
+        .uri("/api/openapi.json")
+        .header("accept-encoding", "gzip, br")
+        .body(Body::empty())
+        .unwrap();
+    let response = app(state(&dir).await).oneshot(request).await.unwrap();
+    assert_eq!(response.headers()["content-encoding"], "gzip");
+}
+
+#[tokio::test]
 async fn unknown_addresses_are_not_answered_with_the_web_app() {
     let dir = TempDir::new().unwrap();
     let state = state(&dir).await;

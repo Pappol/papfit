@@ -130,15 +130,31 @@ enum Fit {
     Joined,
 }
 
+/// Whether the words start with this text when they are written without spaces.
+fn starts_joined(words: &[String], text: &str) -> bool {
+    if text.len() < 4 {
+        return false;
+    }
+    let mut rest = text;
+    for word in words {
+        if rest.len() <= word.len() {
+            return word.starts_with(rest);
+        }
+        match rest.strip_prefix(word.as_str()) {
+            Some(after) => rest = after,
+            None => return false,
+        }
+    }
+    rest.is_empty()
+}
+
 fn fit(entry: &Entry, query: &[String]) -> Option<Fit> {
     let starts_like = |word: &String, q: &String| word.starts_with(q) || is_same_word(word, q);
     if !query
         .iter()
         .all(|q| entry.words.iter().any(|word| starts_like(word, q)))
     {
-        let joined = query.concat();
-        let fits = joined.len() >= 4 && entry.words.concat().starts_with(&joined);
-        return fits.then_some(Fit::Joined);
+        return starts_joined(&entry.words, &query.concat()).then_some(Fit::Joined);
     }
     let name = &entry.words[..entry.name_words];
     let mut pairs = name.iter().zip(query);
@@ -239,6 +255,15 @@ mod tests {
         assert_eq!(names("CAFFÈ"), ["Caffè"]);
         assert_eq!(names("mele")[0], "Mela");
         assert_eq!(names("pesca"), ["Pesche sciroppate"]);
+    }
+
+    #[test]
+    fn spaces_do_not_matter() {
+        assert_eq!(names("succodimela"), ["Succo di mela"]);
+        assert_eq!(names("succodi"), ["Succo di mela"]);
+        assert_eq!(names("melabio"), ["Mela"]);
+        assert!(names("melabiologica").is_empty());
+        assert!(names("succodipera").is_empty());
     }
 
     #[test]

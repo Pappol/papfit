@@ -64,6 +64,23 @@ fn training_plan(days: usize, minutes: i64) -> Value {
     json!({ "starts_on": today(), "week": week, "reason": "Prova" })
 }
 
+#[tokio::test]
+async fn the_review_uses_the_day_of_the_user() {
+    let client = new_client().await;
+    // At any moment, at least one of these is on another day than UTC.
+    for timezone in ["Pacific/Kiritimati", "Etc/GMT+12"] {
+        sqlx::query("INSERT OR REPLACE INTO setting VALUES ('timezone', ?)")
+            .bind(timezone)
+            .execute(&client.state.pool)
+            .await
+            .unwrap();
+        let there = TimeZone::get(timezone).unwrap();
+        let day = Timestamp::now().to_zoned_datetime(there).date();
+        let context = get(&client, "/ai/context").await;
+        assert_eq!(context["today"], json!(day), "{timezone}");
+    }
+}
+
 /// A plan that is brought back is a new one with the same content.
 fn content(mut plan: Value) -> Value {
     plan.as_object_mut().unwrap().remove("id");

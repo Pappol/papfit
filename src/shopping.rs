@@ -10,9 +10,10 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    AppState, diet,
-    error::{ApiError, ErrorBody},
-    weight::{check_range, utc_today},
+    AppState,
+    dates::utc_today,
+    diet,
+    error::{ApiError, ErrorBody, check_range},
 };
 
 const MAX_DAYS: i64 = 7;
@@ -125,6 +126,10 @@ struct Needed {
     amount: Amount,
 }
 
+fn last_day(starts_on: Date, days: i64) -> Date {
+    starts_on + (days - 1).days()
+}
+
 /// What the meals of these days take, by food in lower case. Logging a meal changes nothing, so that
 /// the list stays the same while its days go by.
 async fn load_needed(
@@ -133,10 +138,8 @@ async fn load_needed(
     days: i64,
 ) -> Result<BTreeMap<String, Needed>, sqlx::Error> {
     let mut needed = BTreeMap::new();
-    for day in starts_on.series(1.day()).take(days as usize) {
-        let Some(menu) = diet::load_menu(pool, day).await? else {
-            continue;
-        };
+    let menus = diet::load_menus(pool, starts_on, last_day(starts_on, days)).await?;
+    for menu in menus.into_iter().flatten() {
         for item in menu.meals.iter().flat_map(|m| &m.dish.items) {
             let food = shop_name(&item.food);
             let Needed { amount, .. } =
@@ -220,7 +223,7 @@ async fn get_shopping(State(state): State<AppState>) -> Result<Json<Shopping>, A
         has_plan,
         list: Some(ShoppingList {
             starts_on,
-            ends_on: starts_on + (days - 1).days(),
+            ends_on: last_day(starts_on, days),
             items,
         }),
     }))
