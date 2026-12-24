@@ -1,22 +1,19 @@
 <script lang="ts">
-	import {
-		getTrainingPlan,
-		getTrainingWeek,
-		logWorkout,
-		type TrainingDay,
-		type TrainingStatus,
-		type WorkoutStatus
-	} from '#lib/api.ts';
-	import { formatEffort, SPORT_NAMES, today, WEEKDAYS, weekdayIndex } from '#lib/format.ts';
+	import { getTrainingPlan, getTrainingWeek, logWorkout } from '#lib/api.ts';
+	import { formatEffort, formatWeekday, SPORT_NAMES, today } from '#lib/format.ts';
 	import LinkRow from '#lib/LinkRow.svelte';
 	import Meter from '#lib/Meter.svelte';
 	import Problem from '#lib/Problem.svelte';
 	import { isNewSeason } from '#lib/plans.ts';
-	import { Task } from '#lib/task.svelte.ts';
+	import { View } from '#lib/view.svelte.ts';
 	import WorkoutRow from '#lib/WorkoutRow.svelte';
 
-	let loaded = $state.raw<{ training: TrainingStatus; week: TrainingDay[] }>();
-	const task = new Task();
+	const view = new View(async () => {
+		const [training, week] = await Promise.all([getTrainingPlan(), getTrainingWeek(today())]);
+		return { training, week };
+	});
+	const { task } = view;
+	const loaded = $derived(view.data);
 
 	const plan = $derived(loaded?.training.plan);
 	/** Something new to decide about the plan. */
@@ -33,32 +30,7 @@
 	const days = $derived(
 		loaded?.week.filter(({ planned, sessions }) => planned || sessions.length) ?? []
 	);
-
-	async function refresh() {
-		const [training, week] = await Promise.all([getTrainingPlan(), getTrainingWeek(today())]);
-		loaded = { training, week };
-	}
-
-	/** Saves a change. A second tap has to wait for the first. */
-	function save(change: () => Promise<void>) {
-		if (task.busy) return;
-		task.run(async () => {
-			await change();
-			await refresh();
-		});
-	}
-
-	const log = (day: string, status: WorkoutStatus | null, minutes?: number) =>
-		save(() => logWorkout(day, status, minutes));
-
-	function refreshWhenVisible() {
-		if (document.visibilityState === 'visible') task.refresh(refresh);
-	}
-
-	task.run(refresh);
 </script>
-
-<svelte:document onvisibilitychange={refreshWhenVisible} />
 
 <svelte:head><title>Attività · Papfit</title></svelte:head>
 
@@ -71,7 +43,7 @@
 		{#if loaded}
 			{#if workouts.length}
 				<p class="figure">{done} <small>su {workouts.length} attività</small></p>
-				<div class="meter"><Meter value={done} max={workouts.length} /></div>
+				<Meter value={done} max={workouts.length} />
 			{/if}
 
 			{#if !plan}
@@ -95,14 +67,16 @@
 	{#if days.length}
 		<ul>
 			{#each days as { day, planned, sessions } (day)}
-				{const label = $derived(day === today() ? 'Oggi' : WEEKDAYS[weekdayIndex(day)])}
+				{const label = $derived(day === today() ? 'Oggi' : formatWeekday(day))}
 				<li>
 					{#if planned}
 						<WorkoutRow
 							workout={planned}
 							{label}
-							busy={task.busy}
-							onlog={day <= today() ? (status, minutes) => log(day, status, minutes) : undefined}
+							busy={view.busy}
+							onlog={day <= today()
+								? (status, minutes) => view.save(() => logWorkout(day, status, minutes))
+								: undefined}
 						/>
 					{/if}
 					{#each sessions as session (session.id)}
@@ -124,14 +98,13 @@
 		margin-top: 1.75rem;
 	}
 
-	.meter {
-		margin-top: 1rem;
+	.figure {
+		margin-bottom: 1rem;
 	}
 
+	/* Follows the summary without the space between two columns. */
 	ul {
 		margin: 0;
-		padding: 0;
-		list-style: none;
 	}
 
 	li + li {

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { errorMessage, getSleep, saveSleepMinimum } from '#lib/api.ts';
+	import { getSleep, saveSleepMinimum } from '#lib/api.ts';
 	import BackLink from '#lib/BackLink.svelte';
+	import { Form } from '#lib/form.svelte.ts';
 	import { parseDuration } from '#lib/format.ts';
 	import Problem from '#lib/Problem.svelte';
 	import { Task } from '#lib/task.svelte.ts';
@@ -10,27 +11,15 @@
 	let loaded = $state(false);
 	let hours = $state('');
 	let minutes = $state('');
-	let saving = $state(false);
-	let error = $state('');
 
-	async function submit(event: SubmitEvent) {
-		event.preventDefault();
-		error = '';
+	const form = new Form(() => {
 		const total = parseDuration(hours, minutes);
-		if (total === null) {
-			error = 'Inserisci ore e minuti come numeri, per esempio 7 e 30.';
-			return;
-		}
-		saving = true;
-		try {
+		if (total === null) return 'Inserisci ore e minuti come numeri, per esempio 7 e 30.';
+		return async () => {
 			await saveSleepMinimum(total);
 			await goto('/sleep');
-		} catch (problem) {
-			error = errorMessage(problem);
-		} finally {
-			saving = false;
-		}
-	}
+		};
+	});
 
 	task.run(async () => {
 		const { min_minutes } = await getSleep();
@@ -48,7 +37,7 @@
 <Problem {task} />
 
 {#if loaded}
-	<form onsubmit={submit}>
+	<form onsubmit={form.submit}>
 		<label>
 			Ore
 			<input type="text" inputmode="numeric" autocomplete="off" required bind:value={hours} />
@@ -57,9 +46,9 @@
 			Minuti
 			<input type="text" inputmode="numeric" autocomplete="off" bind:value={minutes} />
 		</label>
-		<button class="primary" disabled={saving}>Salva minimo</button>
+		<button class="primary" disabled={form.saving}>Salva minimo</button>
 	</form>
-	{#if error}<p class="danger" role="alert">{error}</p>{/if}
+	{#if form.error}<p class="danger" role="alert">{form.error}</p>{/if}
 	<p class="prose">Per gli adulti si consigliano almeno 7 ore.</p>
 {:else if !task.error}
 	<p class="muted">Caricamento…</p>

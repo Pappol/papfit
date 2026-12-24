@@ -14,6 +14,7 @@ use crate::db;
 
 const TIME_FORMAT: &str = "%Y%m%dT%H%M%SZ";
 const DAILY_INTERVAL: SignedDuration = SignedDuration::from_hours(24);
+const PARTIAL_STALE_AFTER: SignedDuration = SignedDuration::from_hours(1);
 const OVERDUE_AFTER: SignedDuration = SignedDuration::from_hours(48);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +66,10 @@ impl Backup {
         }
     }
 
+    fn is_from_future(&self, now: Timestamp) -> bool {
+        self.taken_at.duration_since(now) >= DAILY_INTERVAL
+    }
+
     fn parse(path: PathBuf) -> Option<Self> {
         let name = path.file_name()?.to_str()?;
         let (time, kind) = name
@@ -95,6 +100,18 @@ pub fn list(dir: &Path) -> Result<Vec<Backup>> {
     Ok(backups)
 }
 
+/// The newest backup that can be trusted to be recent.
+///
+/// The Pi has no clock of its own, so a backup can carry a date far ahead. Counting that one would stop
+/// all backups until the date is reached.
+pub fn newest(dir: &Path) -> Result<Option<Backup>> {
+    newest_at(dir, Timestamp::now())
+}
+
+fn newest_at(dir: &Path, now: Timestamp) -> Result<Option<Backup>> {
+    Ok(list(dir)?.into_iter().find(|b| !b.is_from_future(now)))
+}
+
 /// Copies the live database to `dir`, checks the copy, and removes backups beyond the limit.
 pub async fn create(pool: &SqlitePool, dir: &Path, kind: Kind) -> Result<Backup> {
     create_at(pool, dir, kind, Timestamp::now()).await
@@ -106,23 +123,54 @@ async fn create_at(pool: &SqlitePool, dir: &Path, kind: Kind, now: Timestamp) ->
 
     // An interrupted copy must never look like a finished backup, so it is renamed at the end.
     let partial = backup.path.with_extension("partial");
+    remove_stale_partials(dir, now)?;
     remove_if_exists(&partial)?;
-    sqlx::query("VACUUM INTO ?")
-        .bind(path_str(&partial)?)
-        .execute(pool)
-        .await
-        .context("cannot copy the database")?;
-    check(&partial).await?;
-    File::open(&partial)?.sync_all()?;
+    if let Err(error) = copy_to(pool, &partial).await {
+        // Tried again soon, so leftovers would fill the card.
+        remove_if_exists(&partial)?;
+        return Err(error);
+    }
     fs::rename(&partial, &backup.path)?;
     File::open(dir)?.sync_all()?;
 
-    prune(dir, kind)?;
+    prune(dir, kind, now)?;
     Ok(backup)
 }
 
-fn prune(dir: &Path, kind: Kind) -> Result<()> {
-    let same_kind = list(dir)?.into_iter().filter(|b| b.kind == kind);
+async fn copy_to(pool: &SqlitePool, path: &Path) -> Result<()> {
+    sqlx::query("VACUUM INTO ?")
+        .bind(path_str(path)?)
+        .execute(pool)
+        .await
+        .context("cannot copy the database")?;
+    check(path).await?;
+    File::open(path)?.sync_all()?;
+    Ok(())
+}
+
+/// Removes copies that a crash or a power cut interrupted. Recent ones can belong to another process
+/// that is still busy, such as the backup before an update.
+fn remove_stale_partials(dir: &Path, now: Timestamp) -> Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        let started = path
+            .extension()
+            .filter(|extension| *extension == "partial")
+            .and_then(|_| Backup::parse(path.with_extension("db")))
+            .map(|b| b.taken_at);
+        if started.is_some_and(|at| now.duration_since(at).abs() >= PARTIAL_STALE_AFTER) {
+            remove_if_exists(&path)?;
+        }
+    }
+    Ok(())
+}
+
+/// Leaves backups from the future alone. When the clock is behind, those are the real ones, and they must
+/// not take the place of the new backup either.
+fn prune(dir: &Path, kind: Kind, now: Timestamp) -> Result<()> {
+    let same_kind = list(dir)?
+        .into_iter()
+        .filter(|b| b.kind == kind && !b.is_from_future(now));
     for old in same_kind.skip(kind.keep()) {
         fs::remove_file(&old.path)?;
     }
@@ -146,7 +194,7 @@ pub async fn run_daily(pool: SqlitePool, dir: PathBuf) {
 }
 
 async fn backup_if_due(pool: &SqlitePool, dir: &Path, now: Timestamp) -> Result<Option<Backup>> {
-    if is_older_than(list(dir)?.first(), DAILY_INTERVAL, now) {
+    if is_older_than(newest_at(dir, now)?.as_ref(), DAILY_INTERVAL, now) {
         return Ok(Some(create_at(pool, dir, Kind::Daily, now).await?));
     }
     Ok(None)
@@ -175,7 +223,12 @@ pub async fn restore(backup: &Path, database: &Path) -> Result<Option<PathBuf>> 
         close_out(database).await?;
         let stamp = Timestamp::now().strftime(TIME_FORMAT);
         let previous = with_suffix(database, &format!(".before-restore-{stamp}"));
-        fs::rename(database, &previous)?;
+        // The database keeps its name until the backup replaces it, so that a power cut never leaves
+        // Papfit without one. Some file systems have no links.
+        fs::hard_link(database, &previous).or_else(|_| {
+            fs::copy(database, &previous)?;
+            File::open(&previous)?.sync_all()
+        })?;
         Some(previous)
     } else {
         None
@@ -188,6 +241,36 @@ pub async fn restore(backup: &Path, database: &Path) -> Result<Option<PathBuf>> 
         File::open(dir)?.sync_all()?;
     }
     Ok(previous)
+}
+
+/// Restores the newest usable backup if there is no database at all, for example because the card was
+/// damaged.
+///
+/// Starting empty instead would push out the real backups after some days, so with only damaged ones it
+/// fails.
+pub async fn restore_missing(database: &Path, backup_dir: &Path) -> Result<()> {
+    if database.exists() {
+        return Ok(());
+    }
+    // Those from the future come last instead of being left out, because the clock can also be behind.
+    let now = Timestamp::now();
+    let mut backups = list(backup_dir)?;
+    backups.sort_by_key(|b| b.is_from_future(now));
+    for backup in &backups {
+        match restore(&backup.path, database).await {
+            Ok(_) => {
+                tracing::warn!(backup = %backup.path.display(), "there was no database, restored a backup");
+                return Ok(());
+            }
+            Err(error) => tracing::error!("cannot restore a backup: {error:#}"),
+        }
+    }
+    ensure!(
+        backups.is_empty(),
+        "there is no database and no backup in {} can be restored",
+        backup_dir.display()
+    );
+    Ok(())
 }
 
 /// Moves everything in the write-ahead log into the main file, proving that nobody else uses it.
@@ -353,6 +436,98 @@ mod tests {
 
         assert!(restore(&damaged, &path).await.is_err());
         assert_eq!(notes(&path).await, ["a"]);
+    }
+
+    #[tokio::test]
+    async fn a_missing_database_comes_back_from_the_newest_backup() {
+        let dir = TempDir::new().unwrap();
+        let backups = dir.path().join("backups");
+        let (path, pool) = database(&dir).await;
+        add_note(&pool, "a").await;
+        create(&pool, &backups, Kind::Daily).await.unwrap();
+        add_note(&pool, "b").await;
+        pool.close().await;
+
+        restore_missing(&path, &backups).await.unwrap();
+        assert_eq!(notes(&path).await, ["a", "b"], "a database is left alone");
+
+        fs::remove_file(&path).unwrap();
+        restore_missing(&path, &backups).await.unwrap();
+        assert_eq!(notes(&path).await, ["a"]);
+
+        // One that was made while the clock was ahead can be old, so it is only the last resort.
+        let ahead = Timestamp::now() + SignedDuration::from_hours(24 * 365);
+        let empty = db::open(&dir.path().join("empty.db")).await.unwrap();
+        create_at(&empty, &backups, Kind::Daily, ahead)
+            .await
+            .unwrap();
+        empty.close().await;
+        fs::remove_file(&path).unwrap();
+        restore_missing(&path, &backups).await.unwrap();
+        assert_eq!(notes(&path).await, ["a"]);
+
+        // A damaged backup does not matter.
+        let damaged = backups.join("papfit-20990101T000000Z-daily.db");
+        fs::write(&damaged, "not a database at all".repeat(100)).unwrap();
+        fs::remove_file(&path).unwrap();
+        restore_missing(&path, &backups).await.unwrap();
+        assert_eq!(notes(&path).await, ["a"]);
+
+        let only_damaged = dir.path().join("only-damaged");
+        fs::create_dir(&only_damaged).unwrap();
+        fs::rename(
+            &damaged,
+            only_damaged.join("papfit-20260101T000000Z-daily.db"),
+        )
+        .unwrap();
+        let new_path = dir.path().join("new.db");
+        assert!(restore_missing(&new_path, &only_damaged).await.is_err());
+
+        restore_missing(&new_path, &dir.path().join("none"))
+            .await
+            .unwrap();
+        assert!(!new_path.exists());
+    }
+
+    #[tokio::test]
+    async fn interrupted_backups_are_cleaned_up() {
+        let dir = TempDir::new().unwrap();
+        let (_, pool) = database(&dir).await;
+        let backups = dir.path().join("backups");
+        fs::create_dir(&backups).unwrap();
+        let old = backups.join("papfit-20260101T030000Z-daily.partial");
+        let recent = backups.join("papfit-20260102T025000Z-manual.partial");
+        fs::write(&old, "").unwrap();
+        fs::write(&recent, "").unwrap();
+
+        let now = time("2026-01-02T03:00:00Z");
+        create_at(&pool, &backups, Kind::Daily, now).await.unwrap();
+        assert!(!old.exists());
+        assert!(recent.exists(), "another process can still be writing it");
+
+        pool.close().await;
+        let now = time("2026-01-02T03:01:00Z");
+        assert!(create_at(&pool, &backups, Kind::Daily, now).await.is_err());
+        assert_eq!(fs::read_dir(&backups).unwrap().count(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_backup_from_the_future_does_not_stop_the_others() {
+        let dir = TempDir::new().unwrap();
+        let (_, pool) = database(&dir).await;
+        let backups = dir.path().join("backups");
+        let now = time("2026-01-01T03:00:00Z");
+        let future = time("2031-01-01T03:00:00Z");
+        for day in 0..14 {
+            let at = future + SignedDuration::from_hours(24 * day);
+            create_at(&pool, &backups, Kind::Daily, at).await.unwrap();
+        }
+        assert!(backup_if_due(&pool, &backups, now).await.unwrap().is_some());
+        assert_eq!(list(&backups).unwrap().len(), 15);
+        let newest = newest_at(&backups, now).unwrap().unwrap();
+        assert_eq!(newest.taken_at, now);
+        let soon = now + SignedDuration::from_hours(1);
+        assert_eq!(backup_if_due(&pool, &backups, soon).await.unwrap(), None);
     }
 
     #[tokio::test]

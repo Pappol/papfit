@@ -1,4 +1,4 @@
-import type { Body, Day, MealKind, MealStatus, Sport } from '#lib/api.ts';
+import type { Body, Day, MealKind, MealStatus, Rest, Sport } from '#lib/api.ts';
 
 const LOCALE = 'it-IT';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -20,22 +20,14 @@ export const SPORT_NAMES: Record<Sport, string> = {
 	other: 'Altro'
 };
 
+export const SEX_NAMES: Record<Body['sex'], string> = { female: 'Femmina', male: 'Maschio' };
+
 /** How active a normal day is, from the least to the most. */
 export const ACTIVITY_NAMES: Record<Body['activity'], string> = {
 	low: 'Quasi sempre a sedere',
 	light: "Un po' di cammino o esercizio leggero",
 	moderate: 'In piedi, o esercizio quasi ogni giorno'
 };
-
-export const WEEKDAYS = [
-	'Lunedì',
-	'Martedì',
-	'Mercoledì',
-	'Giovedì',
-	'Venerdì',
-	'Sabato',
-	'Domenica'
-];
 
 const FEMININE_MEALS: MealKind[] = ['breakfast', 'afternoon_snack', 'dinner'];
 
@@ -62,22 +54,31 @@ export function today(): string {
 	return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
 
+/** Making a formatter is slow, and a long list needs the same few many times. */
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+
 export function formatDay(day: string | number, options: Intl.DateTimeFormatOptions): string {
-	const time = (typeof day === 'string' ? dayNumber(day) : day) * DAY_MS;
-	return new Date(time).toLocaleDateString(LOCALE, { ...options, timeZone: 'UTC' });
+	const key = JSON.stringify(options);
+	let format = dateFormats.get(key);
+	if (!format) {
+		format = new Intl.DateTimeFormat(LOCALE, { ...options, timeZone: 'UTC' });
+		dateFormats.set(key, format);
+	}
+	return format.format((typeof day === 'string' ? dayNumber(day) : day) * DAY_MS);
 }
 
 export const formatDate = (day: string | number) => formatDay(day, { dateStyle: 'medium' });
 
-const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export function formatWeekday(day: string): string {
+	const name = formatDay(day, { weekday: 'long' });
+	return name.charAt(0).toUpperCase() + name.slice(1);
+}
 
-/** Oggi, Ieri or the weekday. */
-export const formatDayName = (day: string) =>
-	day === today()
-		? 'Oggi'
-		: day === addDays(today(), -1)
-			? 'Ieri'
-			: capitalise(formatDay(day, { weekday: 'long' }));
+/** Ieri, Oggi, Domani or the weekday. */
+export function formatDayName(day: string): string {
+	const distance = dayNumber(day) - dayNumber(today());
+	return ['Ieri', 'Oggi', 'Domani'][distance + 1] ?? formatWeekday(day);
+}
 
 /** Splits days in order into months, each with its name. */
 export function byMonth<T extends { day: string }>(entries: T[]): { name: string; entries: T[] }[] {
@@ -90,12 +91,16 @@ export function byMonth<T extends { day: string }>(entries: T[]): { name: string
 export const formatTime = (time: string) =>
 	new Date(time).toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
 
-/** With one decimal at most. */
-export const formatNumber = (value: number) =>
-	value.toLocaleString(LOCALE, { maximumFractionDigits: 1 });
+const oneDecimalAtMost = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
+const oneDecimal = new Intl.NumberFormat(LOCALE, {
+	minimumFractionDigits: 1,
+	maximumFractionDigits: 1
+});
 
-export const formatKg = (kg: number) =>
-	kg.toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+/** With one decimal at most. */
+export const formatNumber = (value: number) => oneDecimalAtMost.format(value);
+
+export const formatKg = (kg: number) => oneDecimal.format(kg);
 
 export const formatKcal = (kcal: number) => `${formatNumber(Math.round(kcal))} kcal`;
 
@@ -121,8 +126,17 @@ export function formatDuration(minutes: number): string {
 	return rest ? `${hours} ${rest} min` : hours;
 }
 
-export const formatRest = ({ minutes, quality }: { minutes: number; quality: number }) =>
+export const formatRest = ({ minutes, quality }: Rest) =>
 	`${formatDuration(minutes)}, ${SLEEP_QUALITIES[quality - 1]?.toLowerCase()}`;
+
+/** The averages of some nights, which must be one at least. */
+export function averageRest(nights: Rest[]): Rest {
+	const average = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
+	return {
+		minutes: average(nights.map((night) => night.minutes)),
+		quality: average(nights.map((night) => night.quality))
+	};
+}
 
 /** How long an activity took and roughly what it used, if known. */
 export const formatEffort = (minutes: number, kcal: number | null) =>

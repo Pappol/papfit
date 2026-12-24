@@ -9,7 +9,6 @@
 	import { currentSubscription, support, turnOff, turnOn } from '#lib/push.ts';
 	import Problem from '#lib/Problem.svelte';
 	import ReminderForm from '#lib/ReminderForm.svelte';
-
 	import { Task } from '#lib/task.svelte.ts';
 
 	const supported = support();
@@ -19,12 +18,6 @@
 	let subscription = $state.raw<PushSubscription | null>();
 	const task = new Task();
 	let message = $state('');
-
-	const load = () =>
-		task.run(async () => {
-			subscription = await currentSubscription();
-			notifications = await getNotifications();
-		});
 
 	const enable = () =>
 		task.run(async () => {
@@ -51,7 +44,11 @@
 			message = 'Inviata. Dovrebbe arrivare entro pochi secondi.';
 		});
 
-	load();
+	// Its own key, because the reminders are still missing after a test that works.
+	task.run(async () => {
+		subscription = await currentSubscription();
+		notifications = await getNotifications();
+	}, 'load');
 </script>
 
 <svelte:head><title>Promemoria · Papfit</title></svelte:head>
@@ -83,14 +80,14 @@
 				<button class="primary" disabled={task.busy} onclick={test}>Invia una prova</button>
 				<button class="quiet" disabled={task.busy} onclick={disable}>Disattiva</button>
 			</div>
+			{#if message}
+				<p class="muted" role="status">{message}</p>
+			{/if}
 		{:else if subscription === undefined}
 			<p class="muted">Caricamento…</p>
 		{:else}
 			<p>Le notifiche sono disattivate.</p>
 			<button class="primary" disabled={task.busy} onclick={enable}>Attiva</button>
-		{/if}
-		{#if message}
-			<p class="muted" role="status">{message}</p>
 		{/if}
 	</section>
 
@@ -107,8 +104,7 @@
 		gap: 1.5rem;
 	}
 
-	.buttons + p,
-	button + p {
+	.buttons + p {
 		margin-top: 0.75rem;
 	}
 

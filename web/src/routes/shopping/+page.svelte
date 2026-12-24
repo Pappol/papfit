@@ -1,29 +1,37 @@
 <script lang="ts">
 	import {
+		ApiError,
 		getShopping,
 		saveBought,
 		startShopping,
 		type Shopping,
 		type ShoppingItem
 	} from '#lib/api.ts';
-	import { addDays, formatDay, today, WEEKDAYS, weekdayIndex } from '#lib/format.ts';
+	import { clock, onVisible } from '#lib/clock.svelte.ts';
+	import { addDays, formatDay, formatDayName } from '#lib/format.ts';
 	import Icon from '#lib/Icon.svelte';
 	import Problem from '#lib/Problem.svelte';
 	import Ring from '#lib/Ring.svelte';
 	import { Task } from '#lib/task.svelte.ts';
 
 	const MAX_DAYS = 7;
+	/** Separates a new list from ticks, whose keys are foods. */
+	const NEW_LIST = 'new list';
 
 	let shopping = $state.raw<Shopping>();
 	/** Ticks that are still being saved. In a shop the connection can be slow. */
 	let saving = $state<Record<string, boolean>>({});
 	let choosing = $state(false);
+	/** While a new list is made, the one on screen cannot change any more. */
+	let starting = $state(false);
 	let startsIn = $state(0);
 	let days = $state(MAX_DAYS);
+	/** How many ticks were answered on this visit. */
+	let ticks = 0;
 	const task = new Task();
 
 	const list = $derived(shopping?.list);
-	const over = $derived(list && list.ends_on < today());
+	const over = $derived(list && list.ends_on < clock.today);
 	const isBought = ({ food, bought }: ShoppingItem) => saving[food] ?? bought;
 	const left = $derived(list?.items.filter((item) => !isBought(item)).length ?? 0);
 
@@ -44,14 +52,14 @@
 
 	const date = (day: string) => formatDay(day, { day: 'numeric', month: 'long' });
 
-	const startLabel = (day: string, i: number) =>
-		(['Oggi', 'Domani'][i] ?? WEEKDAYS[weekdayIndex(day)]) +
-		`, ${formatDay(day, { day: 'numeric', month: 'short' })}`;
+	const startLabel = (day: string) =>
+		`${formatDayName(day)}, ${formatDay(day, { day: 'numeric', month: 'short' })}`;
 
 	async function refresh() {
+		const before = ticks;
 		const received = await getShopping();
 		// Ticks made while this was loading are newer.
-		if (Object.keys(saving).length > 0) return;
+		if (ticks !== before || Object.keys(saving).length > 0) return;
 		shopping = received;
 		if (sorting) sortBought();
 		sorting = false;
@@ -66,40 +74,56 @@
 	/** Shows the tick at once, and takes it back if it cannot be saved. */
 	function toggle(item: ShoppingItem) {
 		const { food } = item;
-		if (food in saving) return;
+		if (starting || food in saving) return;
 		const bought = !item.bought;
+		// The user went on with this list, so trying again must not replace it.
+		task.clear(NEW_LIST);
+		let refused = false;
+		// Several can fail in a shop without a signal, and then each has to be tried again.
 		task.run(async () => {
+			// The list can be another one by now, and then trying again only loads it.
+			if (refused) return refresh();
 			saving[food] = bought;
 			try {
 				await saveBought(food, bought);
 				setBought(food, bought);
+			} catch (problem) {
+				refused = problem instanceof ApiError && problem.isRefusal;
+				throw problem;
 			} finally {
 				delete saving[food];
+				ticks++;
 			}
-		});
+		}, food);
 	}
 
 	function start(event: SubmitEvent) {
 		event.preventDefault();
 		if (task.busy) return;
+		const first = addDays(clock.today, startsIn);
+		// Ticks that failed belong to the list before.
+		task.clear();
 		task.run(async () => {
-			await startShopping(addDays(today(), startsIn), days);
-			sorting = true;
-			await refresh();
-			choosing = false;
-		});
+			starting = true;
+			try {
+				await startShopping(first, days);
+				sorting = true;
+				await refresh();
+				choosing = false;
+			} finally {
+				starting = false;
+			}
+		}, NEW_LIST);
 	}
 
-	function refreshWhenVisible() {
-		if (document.visibilityState !== 'visible' || task.busy) return;
+	onVisible(() => {
+		if (task.busy) return;
 		sorting = true;
 		task.refresh(refresh);
-	}
+	});
 
 	task.run(refresh);
 </script>
-
-<svelte:document onvisibilitychange={refreshWhenVisible} />
 
 <svelte:head><title>Lista della spesa · Papfit</title></svelte:head>
 
@@ -158,7 +182,7 @@
 						Primo giorno
 						<select bind:value={startsIn}>
 							{#each { length: MAX_DAYS + 1 }, i}
-								<option value={i}>{startLabel(addDays(today(), i), i)}</option>
+								<option value={i}>{startLabel(addDays(clock.today, i))}</option>
 							{/each}
 						</select>
 					</label>
@@ -221,9 +245,7 @@
 	}
 
 	ul {
-		margin: 0 0 1rem;
-		padding: 0;
-		list-style: none;
+		margin-bottom: 1rem;
 	}
 
 	li + li {

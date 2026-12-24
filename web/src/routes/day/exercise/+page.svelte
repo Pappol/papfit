@@ -4,22 +4,31 @@
 		deleteSession,
 		getTrainingDay,
 		logWorkout,
+		newKey,
 		type Session,
 		type Sport
 	} from '#lib/api.ts';
-	import { DayView } from '#lib/day.svelte.ts';
+	import { dayView } from '#lib/day.svelte.ts';
 	import DayHeader from '#lib/DayHeader.svelte';
 	import { formatEffort, parseWholeNumber, SPORT_NAMES } from '#lib/format.ts';
 	import Problem from '#lib/Problem.svelte';
 	import WorkoutRow from '#lib/WorkoutRow.svelte';
 
-	const view = new DayView(getTrainingDay);
+	const view = dayView(getTrainingDay);
 	const { task, save } = view;
+	const day = $derived(view.key);
 
 	let adding = $state(false);
 	let sport = $state<Sport>('walking');
 	let text = $state('');
 	let error = $state('');
+	/** Stays the same while the same activity is sent again. What was changed is another one. */
+	let key = newKey();
+	const startAgain = () => (key = newKey());
+	// The form stays filled when the page moves on to another day.
+	$effect(() => {
+		if (day) startAgain();
+	});
 	/** The last deleted session, to be able to put it back on its day. */
 	let deleted = $state.raw<{ day: string; session: Session }>();
 
@@ -28,8 +37,10 @@
 		const minutes = parseWholeNumber(text);
 		error = minutes === null ? 'Inserisci i minuti come numero intero, per esempio 25.' : '';
 		if (minutes === null) return;
+		const session = { sport, minutes, key };
 		save(async (day) => {
-			await addSession(day, sport, minutes);
+			await addSession(day, session.sport, session.minutes, session.key);
+			startAgain();
 			adding = false;
 			text = '';
 		});
@@ -41,31 +52,29 @@
 			deleted = { day, session };
 		});
 
-	const putBack = (session: Session) =>
+	function putBack(session: Session) {
+		const key = newKey();
 		save(async (day) => {
-			await addSession(day, session.sport, session.minutes);
+			await addSession(day, session.sport, session.minutes, key);
 			deleted = undefined;
 		});
+	}
 </script>
 
-<svelte:document onvisibilitychange={() => view.visited()} />
-
 <div class="narrow">
-	<DayHeader day={view.day} title="Attività" />
+	<DayHeader {day} title="Attività" />
 
 	<Problem {task} />
 
-	{#if view.loaded && view.isCurrent}
-		{const { day, data } = $derived(view.loaded)}
+	{#if view.data}
+		{const data = $derived(view.data)}
 		{#if data.planned}
-			{#key day}
-				<WorkoutRow
-					workout={data.planned}
-					startsOpen={!data.planned.status}
-					busy={task.busy}
-					onlog={(status, minutes) => save((day) => logWorkout(day, status, minutes))}
-				/>
-			{/key}
+			<WorkoutRow
+				workout={data.planned}
+				startsOpen={!data.planned.status}
+				busy={view.busy}
+				onlog={(status, minutes) => save((day) => logWorkout(day, status, minutes))}
+			/>
 		{:else if data.has_plan}
 			<p class="prose">Giorno di riposo.</p>
 		{:else}
@@ -85,7 +94,7 @@
 				</button>
 			</div>
 			{#if adding}
-				<form onsubmit={submit}>
+				<form onsubmit={submit} oninput={startAgain}>
 					<label>
 						Attività
 						<select bind:value={sport}>
@@ -98,7 +107,7 @@
 						Minuti
 						<input type="text" inputmode="numeric" autocomplete="off" required bind:value={text} />
 					</label>
-					<button class="primary" disabled={task.busy}>Aggiungi</button>
+					<button class="primary" disabled={view.busy}>Aggiungi</button>
 				</form>
 				{#if error}<p class="danger" role="alert">{error}</p>{/if}
 			{/if}
@@ -111,7 +120,7 @@
 							<button
 								class="quiet"
 								aria-label="Elimina {SPORT_NAMES[session.sport]}, {session.minutes} min"
-								aria-disabled={task.busy}
+								aria-disabled={view.busy}
 								onclick={() => remove(session)}
 							>
 								Elimina
@@ -125,7 +134,7 @@
 					{const { session } = $derived(deleted)}
 					<p class="deleted muted">
 						Hai eliminato: {SPORT_NAMES[session.sport]}, {session.minutes} min.
-						<button class="quiet" aria-disabled={task.busy} onclick={() => putBack(session)}>
+						<button class="quiet" aria-disabled={view.busy} onclick={() => putBack(session)}>
 							Annulla
 						</button>
 					</p>
@@ -144,12 +153,6 @@
 
 	h2 {
 		margin: 0;
-	}
-
-	ul {
-		margin: 0;
-		padding: 0;
-		list-style: none;
 	}
 
 	li {

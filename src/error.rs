@@ -45,3 +45,13 @@ impl IntoResponse for ApiError {
         (status, Json(ErrorBody { error })).into_response()
     }
 }
+
+/// Checks a number that the user entered.
+pub fn check_range(name: &str, value: f64, min: f64, max: f64, unit: &str) -> Result<(), ApiError> {
+    if (min..=max).contains(&value) {
+        return Ok(());
+    }
+    Err(ApiError::Invalid(format!(
+        "{name}: inserisci un valore tra {min} e {max} {unit}."
+    )))
+}

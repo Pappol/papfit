@@ -7,23 +7,21 @@
 		name,
 		about,
 		status,
-		open,
+		startsOpen = false,
 		busy,
 		doneLabel,
 		skipLabel,
-		ontoggle,
 		onlog,
 		children
 	}: {
 		name: string;
 		about: string;
 		status: 'done' | 'skipped' | null;
-		open: boolean;
+		startsOpen?: boolean;
 		busy: boolean;
 		/** What the tick says, such as "Mangiato". */
 		doneLabel: string;
 		skipLabel: string;
-		ontoggle: () => void;
 		/** Missing when it is too early to log anything. */
 		onlog?: (status: 'done' | 'skipped' | null) => void;
 		/** Receives the button that skips, to place it beside its own. */
@@ -31,6 +29,8 @@
 	} = $props();
 
 	const id = $props.id();
+	// svelte-ignore state_referenced_locally
+	let open = $state(startsOpen);
 </script>
 
 {#snippet skip()}
@@ -43,7 +43,7 @@
 
 <div class={status}>
 	<div class="head">
-		<button class="name" aria-expanded={open} aria-controls={id} onclick={ontoggle}>
+		<button class="name" aria-expanded={open} aria-controls={id} onclick={() => (open = !open)}>
 			<span class="title">{name}</span>
 			<span class="about">{about} <Icon name="down" size={14} /></span>
 		</button>
@@ -92,24 +92,6 @@
 		display: block;
 		font-size: 1.0625rem;
 		line-height: 1.35;
-	}
-
-	.about {
-		display: flex;
-		align-items: center;
-		gap: 0.375rem;
-		margin-top: 0.125rem;
-		color: var(--text-muted);
-		font-size: 0.875rem;
-		font-weight: 400;
-	}
-
-	.about :global(svg) {
-		transition: transform 150ms;
-	}
-
-	[aria-expanded='true'] .about :global(svg) {
-		transform: rotate(180deg);
 	}
 
 	.done .title,

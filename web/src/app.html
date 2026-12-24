@@ -23,7 +23,8 @@
 		</script>
 		%sveltekit.head%
 	</head>
-	<body>
+	<!-- Fetches the code of the pages that can be tapped, so that they open at once. -->
+	<body data-sveltekit-preload-code="viewport">
 		<div style="display: contents">%sveltekit.body%</div>
 	</body>
 </html>

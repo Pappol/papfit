@@ -5,7 +5,7 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use jiff::{SignedDuration, Timestamp, ToSpan, civil::Date, tz::TimeZone};
+use jiff::{SignedDuration, civil::Date};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use utoipa::ToSchema;
@@ -13,7 +13,8 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     AppState,
-    error::{ApiError, ErrorBody},
+    dates::{self, check_not_future},
+    error::{ApiError, ErrorBody, check_range},
 };
 
 /// How much of the gap between trend and scale closes each day, as in The Hacker's Diet.
@@ -172,27 +173,6 @@ async fn put_goal(
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub fn utc_today() -> Date {
-    TimeZone::UTC.to_datetime(Timestamp::now()).date()
-}
-
-pub fn check_not_future(day: Date) -> Result<(), ApiError> {
-    // The user's day can be ahead of the server's, but never by more than one.
-    if day > utc_today() + 1.day() {
-        return Err(ApiError::Invalid("La data è nel futuro.".into()));
-    }
-    Ok(())
-}
-
-pub fn check_range(name: &str, value: f64, min: f64, max: f64, unit: &str) -> Result<(), ApiError> {
-    if (min..=max).contains(&value) {
-        return Ok(());
-    }
-    Err(ApiError::Invalid(format!(
-        "{name}: inserisci un valore tra {min} e {max} {unit}."
-    )))
-}
-
 pub async fn load_goal(pool: &SqlitePool) -> Result<Option<Goal>, sqlx::Error> {
     sqlx::query_as("SELECT height_cm, target_kg FROM goal")
         .fetch_optional(pool)
@@ -243,10 +223,7 @@ async fn load_weigh_ins(pool: &SqlitePool) -> Result<Vec<(Date, f64)>, sqlx::Err
         .fetch_all(pool)
         .await?;
     rows.into_iter()
-        .map(|(day, kg)| match day.parse() {
-            Ok(day) => Ok((day, kg)),
-            Err(error) => Err(sqlx::Error::Decode(Box::new(error))),
-        })
+        .map(|(day, kg)| Ok((dates::parse(&day)?, kg)))
         .collect()
 }
 
@@ -329,7 +306,7 @@ fn milestones(weigh_ins: &[WeighIn], target_kg: Option<f64>) -> Vec<Milestone> {
 
 #[cfg(test)]
 mod tests {
-    use jiff::civil::date;
+    use jiff::{ToSpan, civil::date};
 
     use super::*;
 

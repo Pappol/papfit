@@ -64,6 +64,29 @@ fn training_plan(days: usize, minutes: i64) -> Value {
     json!({ "starts_on": today(), "week": week, "reason": "Prova" })
 }
 
+#[tokio::test]
+async fn the_review_uses_the_day_of_the_user() {
+    let client = new_client().await;
+    // At any moment, at least one of these is on another day than UTC.
+    for timezone in ["Pacific/Kiritimati", "Etc/GMT+12"] {
+        sqlx::query("INSERT OR REPLACE INTO setting VALUES ('timezone', ?)")
+            .bind(timezone)
+            .execute(&client.state.pool)
+            .await
+            .unwrap();
+        let there = TimeZone::get(timezone).unwrap();
+        let day = Timestamp::now().to_zoned_datetime(there).date();
+        let context = get(&client, "/ai/context").await;
+        assert_eq!(context["today"], json!(day), "{timezone}");
+    }
+}
+
+/// A plan that is brought back is a new one with the same content.
+fn content(mut plan: Value) -> Value {
+    plan.as_object_mut().unwrap().remove("id");
+    plan
+}
+
 fn with(mut plan: Value, pointer: &str, value: Value) -> Value {
     *plan.pointer_mut(pointer).unwrap() = value;
     plan
@@ -97,7 +120,7 @@ async fn the_context_has_everything_and_reading_it_changes_nothing() {
 #[tokio::test]
 async fn a_diet_plan_applies_and_can_be_undone() {
     let client = new_client().await;
-    let plan = async || get(&client, "/diet/plan").await["plan"].clone();
+    let plan = async || content(get(&client, "/diet/plan").await["plan"].clone());
     let standard = plan().await;
     let undo = json!({ "starts_on": today() });
     assert_eq!(post(&client, "/diet/plan/undo", &undo).await, INVALID);
@@ -118,6 +141,35 @@ async fn a_diet_plan_applies_and_can_be_undone() {
     post(&client, "/diet/plan/undo", &undo).await;
     assert_eq!(plan().await, standard);
     assert_eq!(post(&client, "/diet/plan/undo", &undo).await, INVALID);
+}
+
+#[tokio::test]
+async fn a_repeated_undo_goes_back_only_once() {
+    let client = new_client().await;
+    let start = json!({ "starts_on": today(), "level": 1 });
+    post(&client, "/training/plan/standard", &start).await;
+    for (kind, new) in [
+        ("diet", [diet_plan(2000), diet_plan(1950)]),
+        ("training", [training_plan(3, 20), training_plan(3, 22)]),
+    ] {
+        for plan in &new {
+            assert_eq!(post(&client, &format!("/ai/{kind}-plan"), plan).await, OK);
+        }
+        let path = format!("/{kind}/plan");
+        let plan = async || get(&client, &path).await["plan"].clone();
+        let undone = plan().await;
+        let undo = json!({ "starts_on": today(), "plan_id": undone["id"] });
+        for _ in 0..2 {
+            let status = post(&client, &format!("{path}/undo"), &undo).await;
+            assert_eq!(status, StatusCode::NO_CONTENT);
+            assert_eq!(plan().await["week"], new[0]["week"]);
+        }
+
+        let older = undone["id"].as_i64().unwrap() - 1;
+        let undo = json!({ "starts_on": today(), "plan_id": older });
+        let status = post(&client, &format!("{path}/undo"), &undo).await;
+        assert_eq!(status, INVALID, "another plan has started since");
+    }
 }
 
 #[tokio::test]
@@ -185,7 +237,7 @@ async fn a_training_plan_applies_and_can_be_undone() {
     let client = Client::new().await;
     let start = json!({ "starts_on": today(), "level": 2 });
     post(&client, "/training/plan/standard", &start).await;
-    let plan = async || get(&client, "/training/plan").await["plan"].clone();
+    let plan = async || content(get(&client, "/training/plan").await["plan"].clone());
     let standard = plan().await;
 
     assert_eq!(

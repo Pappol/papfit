@@ -4,6 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# A power cut during an update must not leave Papfit half installed. This needs no internet.
+deploy/update.sh --resume || true
+
 # A release is created only after its image is published, so its image always exists.
 latest=$(curl --fail --silent --show-error --location --max-time 30 \
 	https://api.github.com/repos/Pappol/papfit/releases/latest |
@@ -24,11 +27,5 @@ if [[ -f .failed-version && $(<.failed-version) == "$latest" ]]; then
 fi
 
 echo "Updating from $current to $latest"
-git pull --quiet --ff-only
-status=0
-deploy/update.sh "$latest" || status=$?
-if [[ $status == 2 ]]; then
-	echo "$latest" >.failed-version
-	echo "Version $latest will not be tried again. Waiting for the next one." >&2
-fi
-exit "$status"
+timeout 5m git pull --quiet --ff-only
+deploy/update.sh "$latest"

@@ -64,7 +64,11 @@ enum Command {
 #[tokio::main]
 async fn main() -> Result<()> {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    tracing_subscriber::fmt().with_env_filter(filter).init();
+    // Standard output is for results, such as the path of a backup, which scripts read.
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(std::io::stderr)
+        .init();
 
     let Cli { command, config } = Cli::parse();
     match command {
@@ -93,6 +97,7 @@ async fn serve(config: Config) -> Result<()> {
     std::fs::create_dir_all(&config.data_dir)
         .with_context(|| format!("cannot create {}", config.data_dir.display()))?;
     let backup_dir = config.backup_dir();
+    backup::restore_missing(&config.database(), &backup_dir).await?;
     let pool = db::open(&config.database()).await?;
     db::migrate(&pool, &db::MIGRATOR, &backup_dir).await?;
     push::ensure_key(&pool).await?;

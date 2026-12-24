@@ -170,10 +170,8 @@
 
 	ul {
 		max-height: 20rem;
-		margin: 0.5rem 0 0;
-		padding: 0;
+		margin-top: 0.5rem;
 		overflow-y: auto;
-		list-style: none;
 	}
 
 	li + li {

@@ -1,36 +1,29 @@
 <script lang="ts">
-	import { addExtra, errorMessage } from '#lib/api.ts';
+	import { addExtra, newKey } from '#lib/api.ts';
+	import { Form } from '#lib/form.svelte.ts';
 	import { parseWholeNumber } from '#lib/format.ts';
 
 	let { day, onsaved }: { day: string; onsaved: () => Promise<void> } = $props();
 
 	let name = $state('');
 	let text = $state('');
-	let saving = $state(false);
-	let error = $state('');
+	/** Stays the same while the same extra is sent again. What was changed is another one. */
+	let key = newKey();
+	const startAgain = () => (key = newKey());
 
-	async function submit(event: SubmitEvent) {
-		event.preventDefault();
-		error = '';
+	const form = new Form(() => {
 		const kcal = parseWholeNumber(text);
-		if (kcal === null) {
-			error = 'Inserisci le calorie come numero intero, per esempio 250.';
-			return;
-		}
-		saving = true;
-		try {
-			await addExtra(day, name, kcal);
+		if (kcal === null) return 'Inserisci le calorie come numero intero, per esempio 250.';
+		return async () => {
+			await addExtra(day, name, kcal, key);
+			startAgain();
 			name = text = '';
 			await onsaved();
-		} catch (problem) {
-			error = errorMessage(problem);
-		} finally {
-			saving = false;
-		}
-	}
+		};
+	});
 </script>
 
-<form onsubmit={submit}>
+<form onsubmit={form.submit} oninput={startAgain}>
 	<label>
 		Cosa
 		<input
@@ -45,9 +38,9 @@
 		Calorie
 		<input type="text" inputmode="numeric" autocomplete="off" required bind:value={text} />
 	</label>
-	<button class="primary" disabled={saving}>Aggiungi</button>
+	<button class="primary" disabled={form.saving}>Aggiungi</button>
 </form>
-{#if error}<p class="danger" role="alert">{error}</p>{/if}
+{#if form.error}<p class="danger" role="alert">{form.error}</p>{/if}
 
 <style>
 	form {

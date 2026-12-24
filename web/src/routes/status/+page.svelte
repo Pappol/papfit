@@ -1,33 +1,16 @@
 <script lang="ts">
-	import { getHealth, type Health } from '#lib/api.ts';
+	import { getHealth } from '#lib/api.ts';
 	import { formatTime } from '#lib/format.ts';
 	import Icon from '#lib/Icon.svelte';
 	import LinkRow from '#lib/LinkRow.svelte';
 	import { source } from '#lib/source.svelte.ts';
 	import ThemePicker from '#lib/ThemePicker.svelte';
+	import { View } from '#lib/view.svelte.ts';
 
-	let health = $state<Health>();
-	let failed = $state(false);
+	const view = new View(getHealth);
+	const health = $derived(view.data);
 	const isFine = $derived(health?.healthy && !health.backup_overdue);
-
-	async function load() {
-		try {
-			health = await getHealth();
-			failed = false;
-		} catch {
-			failed = true;
-		}
-	}
-
-	// iOS keeps a Home Screen app in memory, so refresh when it comes back into view.
-	function refreshWhenVisible() {
-		if (document.visibilityState === 'visible') load();
-	}
-
-	load();
 </script>
-
-<svelte:document onvisibilitychange={refreshWhenVisible} />
 
 <svelte:head><title>Impostazioni · Papfit</title></svelte:head>
 
@@ -44,14 +27,14 @@
 </section>
 
 <section>
-	{#if failed}
+	{#if view.task.error}
 		<h2>Server</h2>
 		<div role="alert">
 			<p class="danger">Il server non risponde.</p>
 			<p class="prose">
 				Controlla che Tailscale sia connesso su questo dispositivo e che il Raspberry Pi sia acceso.
 			</p>
-			<button class="quiet" onclick={load}>Riprova</button>
+			<button class="quiet" onclick={view.load}>Riprova</button>
 		</div>
 	{:else if health}
 		<!-- A problem has to be seen without a tap. -->

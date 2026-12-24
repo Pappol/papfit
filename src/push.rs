@@ -14,6 +14,8 @@ use web_push_native::{
     p256::PublicKey,
 };
 
+use crate::settings;
+
 /// Push services want to know who to contact about problems.
 const CONTACT: &str = "https://github.com/Pappol/papfit";
 const KEY_SETTING: &str = "push_private_key";
@@ -43,11 +45,11 @@ pub struct Device {
     pub app_url: String,
 }
 
-pub struct Message<'a> {
-    pub title: &'a str,
-    pub body: &'a str,
+pub struct Message {
+    pub title: &'static str,
+    pub body: &'static str,
     /// The page to open, such as `/`.
-    pub page: &'a str,
+    pub page: String,
     /// Dropped if it cannot be delivered within this time.
     pub valid_for: Duration,
 }
@@ -103,10 +105,9 @@ pub async fn ensure_key(pool: &SqlitePool) -> Result<()> {
 }
 
 async fn load_key(pool: &SqlitePool) -> Result<ES256KeyPair> {
-    let key: String = sqlx::query_scalar("SELECT value FROM setting WHERE key = ?")
-        .bind(KEY_SETTING)
-        .fetch_one(pool)
-        .await?;
+    let key = settings::load(pool, KEY_SETTING)
+        .await?
+        .context("there is no push key")?;
     ES256KeyPair::from_bytes(&BASE64.decode(key)?).map_err(|e| anyhow!("invalid push key: {e}"))
 }
 
@@ -117,7 +118,7 @@ pub async fn public_key(pool: &SqlitePool) -> Result<String> {
     Ok(BASE64.encode(point))
 }
 
-pub async fn send(pool: &SqlitePool, device: &Device, message: &Message<'_>) -> Result<Delivery> {
+pub async fn send(pool: &SqlitePool, device: &Device, message: &Message) -> Result<Delivery> {
     let (device_key, auth) = device.keys()?;
     let server_key = load_key(pool).await?;
     // Safari shows this format by itself. The service worker shows it in other browsers.

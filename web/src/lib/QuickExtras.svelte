@@ -47,9 +47,6 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem;
-		margin: 0;
-		padding: 0;
-		list-style: none;
 	}
 
 	li {
@@ -71,13 +68,5 @@
 		gap: 0.375rem;
 		border-color: transparent;
 		color: var(--text-muted);
-	}
-
-	.other :global(svg) {
-		transition: transform 150ms;
-	}
-
-	[aria-expanded='true'] :global(svg) {
-		transform: rotate(180deg);
 	}
 </style>

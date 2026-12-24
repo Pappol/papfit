@@ -158,24 +158,6 @@
 		text-align: left;
 	}
 
-	.about {
-		display: flex;
-		align-items: center;
-		gap: 0.375rem;
-		margin-top: 0.125rem;
-		color: var(--text-muted);
-		font-size: 0.875rem;
-		font-weight: 400;
-	}
-
-	.about :global(svg) {
-		transition: transform 150ms;
-	}
-
-	[aria-expanded='true'] .about :global(svg) {
-		transform: rotate(180deg);
-	}
-
 	/* The clear border around the switch makes the area to tap as high as other controls. */
 	.head input {
 		flex: none;
@@ -211,17 +193,6 @@
 	fieldset {
 		display: grid;
 		grid-template-columns: repeat(7, minmax(0, 1fr));
-		gap: 0.25rem;
-		margin: 0;
-		padding: 0;
-		border: 0;
-	}
-
-	legend {
-		margin-bottom: 0.375rem;
-		padding: 0;
-		color: var(--text-muted);
-		font-size: 0.875rem;
 	}
 
 	.end {

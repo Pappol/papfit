@@ -69,9 +69,9 @@ async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>) {
     if let Err(error) = &database {
         tracing::error!("cannot read the database: {error}");
     }
-    let backups = backup::list(&state.backup_dir).unwrap_or_else(|error| {
+    let backup = backup::newest(&state.backup_dir).unwrap_or_else(|error| {
         tracing::error!("cannot list backups: {error:#}");
-        Vec::new()
+        None
     });
     let status = match database {
         Ok(_) => StatusCode::OK,
@@ -80,8 +80,8 @@ async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>) {
     let health = Health {
         healthy: status.is_success(),
         version: env!("CARGO_PKG_VERSION"),
-        last_backup_at: backups.first().map(|b| b.taken_at),
-        backup_overdue: backup::is_overdue(backups.first()),
+        last_backup_at: backup.as_ref().map(|b| b.taken_at),
+        backup_overdue: backup::is_overdue(backup.as_ref()),
     };
     (status, Json(health))
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { errorMessage, saveNight, type Rest } from '#lib/api.ts';
+	import { saveNight, type Rest } from '#lib/api.ts';
+	import { Form } from '#lib/form.svelte.ts';
 	import { parseDuration, SLEEP_QUALITIES } from '#lib/format.ts';
 
 	let { day, night, onsaved }: { day: string; night?: Rest; onsaved: () => Promise<void> } =
@@ -14,34 +15,20 @@
 	let minutes = $state(night ? String(night.minutes % 60) : '');
 	// svelte-ignore state_referenced_locally
 	let quality = $state(night?.quality);
-	let saving = $state(false);
-	let error = $state('');
 
-	async function submit(event: SubmitEvent) {
-		event.preventDefault();
-		error = '';
+	const form = new Form(() => {
 		const total = parseDuration(hours, minutes);
-		if (total === null) {
-			error = 'Inserisci ore e minuti come numeri, per esempio 7 e 30.';
-			return;
-		}
-		if (quality === undefined) {
-			error = "Scegli anche com'è stato il sonno.";
-			return;
-		}
-		saving = true;
-		try {
-			await saveNight(day, { minutes: total, quality });
+		if (total === null) return 'Inserisci ore e minuti come numeri, per esempio 7 e 30.';
+		if (quality === undefined) return "Scegli anche com'è stato il sonno.";
+		const night = { minutes: total, quality };
+		return async () => {
+			await saveNight(day, night);
 			await onsaved();
-		} catch (problem) {
-			error = errorMessage(problem);
-		} finally {
-			saving = false;
-		}
-	}
+		};
+	});
 </script>
 
-<form onsubmit={submit}>
+<form onsubmit={form.submit}>
 	<div class="time">
 		<label>
 			Ore
@@ -67,8 +54,8 @@
 			</label>
 		{/each}
 	</fieldset>
-	<button class="primary" disabled={saving}>Salva</button>
-	{#if error}<p class="danger" role="alert">{error}</p>{/if}
+	<button class="primary" disabled={form.saving}>Salva</button>
+	{#if form.error}<p class="danger" role="alert">{form.error}</p>{/if}
 </form>
 
 <style>
@@ -92,17 +79,6 @@
 	fieldset {
 		display: grid;
 		grid-template-columns: repeat(5, minmax(0, 1fr));
-		gap: 0.25rem;
-		margin: 0;
-		padding: 0;
-		border: 0;
-	}
-
-	legend {
-		margin-bottom: 0.375rem;
-		padding: 0;
-		color: var(--text-muted);
-		font-size: 0.875rem;
 	}
 
 	p {

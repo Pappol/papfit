@@ -1,5 +1,5 @@
-//! The week everyone starts with, and more dishes to swap with: ordinary Italian meals, with legumes and fish several times and red
-//! meat once. Portions grow and shrink with the energy target.
+//! The week everyone starts with, and more dishes to swap with: ordinary Italian meals, with legumes and
+//! fish several times and red meat once. Portions grow and shrink with the energy target.
 
 use crate::diet::{Item, Meal, PlannedMeal};
 
@@ -378,9 +378,10 @@ const MORE_MAINS: &[Dish] = &[
         ],
     ),
 ];
+
 /// Portions that are this much smaller or larger are no longer the same dish.
 const SWAP_FACTORS: std::ops::RangeInclusive<f64> = 0.5..=3.0;
-
+/// Dishes that would have to grow more than this get bread and fruit first.
 const SIDES_FROM: f64 = 1.6;
 
 /// All dishes that suit a meal, with portions for about this many kcal where they can be adapted.

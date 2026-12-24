@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { errorMessage, saveGoal, type Goal } from '#lib/api.ts';
+	import { saveGoal, type Goal } from '#lib/api.ts';
+	import { Form } from '#lib/form.svelte.ts';
 	import { parseNumber } from '#lib/format.ts';
 
 	let {
@@ -15,31 +16,21 @@
 	let height = $state(goal ? editable(goal.height_cm) : '');
 	// svelte-ignore state_referenced_locally
 	let target = $state(goal ? editable(goal.target_kg) : '');
-	let saving = $state(false);
-	let error = $state('');
 
-	async function submit(event: SubmitEvent) {
-		event.preventDefault();
-		error = '';
+	const form = new Form(() => {
 		const height_cm = parseNumber(height);
 		const target_kg = parseNumber(target);
 		if (height_cm === null || target_kg === null) {
-			error = 'Inserisci entrambi i valori come numeri.';
-			return;
+			return 'Inserisci entrambi i valori come numeri.';
 		}
-		saving = true;
-		try {
+		return async () => {
 			await saveGoal({ height_cm, target_kg });
 			await onsaved();
-		} catch (problem) {
-			error = errorMessage(problem);
-		} finally {
-			saving = false;
-		}
-	}
+		};
+	});
 </script>
 
-<form onsubmit={submit}>
+<form onsubmit={form.submit}>
 	<label>
 		Peso obiettivo (kg)
 		<input type="text" inputmode="decimal" autocomplete="off" required bind:value={target} />
@@ -49,11 +40,11 @@
 		<input type="text" inputmode="decimal" autocomplete="off" required bind:value={height} />
 	</label>
 	<div class="buttons">
-		<button class="primary" disabled={saving}>Salva obiettivo</button>
+		<button class="primary" disabled={form.saving}>Salva obiettivo</button>
 		{#if oncancel}<button type="button" class="quiet" onclick={oncancel}>Annulla</button>{/if}
 	</div>
 </form>
-{#if error}<p class="danger" role="alert">{error}</p>{/if}
+{#if form.error}<p class="danger" role="alert">{form.error}</p>{/if}
 
 <style>
 	form {

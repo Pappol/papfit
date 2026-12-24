@@ -4,8 +4,10 @@
 	import '@fontsource/poppins/latin-600.css';
 	import '@fontsource-variable/lora/wght.css';
 	import '../app.css';
+	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { ComponentProps } from 'svelte';
+	import { clock } from '#lib/clock.svelte.ts';
 	import Icon from '#lib/Icon.svelte';
 	import { refreshDevice } from '#lib/push.ts';
 	import { source } from '#lib/source.svelte.ts';
@@ -73,6 +75,9 @@
 	const showsViews = $derived(tab?.views?.some((view) => isOpen(view.path)));
 
 	let { children } = $props();
+
+	// A page that opens after midnight starts from the new day, even if the app was never put away.
+	onNavigate(() => clock.update());
 
 	let notificationsLost = $state(false);
 

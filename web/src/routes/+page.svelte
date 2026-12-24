@@ -9,8 +9,9 @@
 		getWeight,
 		type TrainingDay
 	} from '#lib/api.ts';
-	import Dashboard, { type Progress } from '#lib/Dashboard.svelte';
-	import { dayPath, DayView, isDay } from '#lib/day.svelte.ts';
+	import { clock, onVisible } from '#lib/clock.svelte.ts';
+	import Dashboard from '#lib/Dashboard.svelte';
+	import { dayPath, dayView, isDay } from '#lib/day.svelte.ts';
 	import DaySection from '#lib/DaySection.svelte';
 	import {
 		addDays,
@@ -25,30 +26,26 @@
 	import PeriodHeader from '#lib/PeriodHeader.svelte';
 	import Problem from '#lib/Problem.svelte';
 
-	/** Earlier days are opened to log something, so only today shows it. */
-	async function getProgress(day: string): Promise<Progress | undefined> {
-		if (day !== today()) return undefined;
-		const [weight, report, week] = await Promise.all([
-			getWeight(),
-			getReport(day),
-			getTrainingWeek(day)
-		]);
-		return { weight, report, week };
-	}
-
-	const view = new DayView(async (day) => {
-		const [diet, training, sleep, progress] = await Promise.all([
+	const view = dayView(async (day) => {
+		// Earlier days are opened to log something, so only today shows the dashboard.
+		const isToday = day === today();
+		const [diet, sleep, week, weight, report] = await Promise.all([
 			getDay(day),
-			getTrainingDay(day),
 			getSleep(),
-			getProgress(day)
+			isToday ? getTrainingWeek(day) : getTrainingDay(day).then((training) => [training]),
+			isToday ? getWeight() : undefined,
+			isToday ? getReport(day) : undefined
 		]);
-		return { diet, training, progress, night: sleep.nights.find((night) => night.day === day) };
+		return {
+			diet,
+			night: sleep.nights.find((night) => night.day === day),
+			training: week.find((training) => training.day === day)!,
+			progress: weight && report && { weight, report, week }
+		};
 	});
 	const { task } = view;
-
-	const day = $derived(view.day);
-	const data = $derived(view.isCurrent || !task.error ? view.loaded?.data : undefined);
+	const day = $derived(view.key);
+	const data = $derived(view.shown);
 
 	const show = (day: string) => goto(dayPath('/', day), { replace: true, reset: false });
 
@@ -76,19 +73,19 @@
 		planned?.status === 'done' || (sessions.length > 0 && (!planned || planned.status !== null));
 
 	// A new day starts on today, whichever day was open before.
-	function visited() {
-		if (view.visited()) show(today());
-	}
+	let lastVisit = clock.today;
+	onVisible(() => {
+		if (clock.today !== lastVisit) show(clock.today);
+		lastVisit = clock.today;
+	});
 </script>
-
-<svelte:document onvisibilitychange={visited} />
 
 <svelte:head><title>{formatDayName(day)}, {formatDate(day)} · Papfit</title></svelte:head>
 
 <Problem {task} />
 
 {#snippet date()}
-	<input type="date" aria-label="Giorno" required max={today()} value={day} onchange={pick} />
+	<input type="date" aria-label="Giorno" required max={clock.today} value={day} onchange={pick} />
 {/snippet}
 
 <PeriodHeader
@@ -97,12 +94,12 @@
 	previousLabel="Giorno precedente"
 	nextLabel="Giorno successivo"
 	onprevious={() => show(addDays(day, -1))}
-	onnext={day < today() ? () => show(addDays(day, 1)) : undefined}
+	onnext={day < clock.today ? () => show(addDays(day, 1)) : undefined}
 />
 
 {#if data}
 	{const { diet, training, night, progress } = $derived(data)}
-	<div class={{ stale: !view.isCurrent }}>
+	<div class={{ stale: !view.data }}>
 		{#if progress}<Dashboard {progress} />{/if}
 		<div class="sections">
 			<DaySection href={dayPath('/day/food', day)} name="Cibo">
@@ -129,12 +126,6 @@
 {/if}
 
 <style>
-	/* A quick answer never shows this. */
-	.stale {
-		opacity: 0.4;
-		transition: opacity 150ms 200ms;
-	}
-
 	/* The date reads as text until it is tapped. */
 	input {
 		width: auto;

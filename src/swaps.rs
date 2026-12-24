@@ -15,10 +15,10 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     AppState,
+    dates::utc_today,
     diet::{self, Meal, PlannedMeal},
     error::{ApiError, ErrorBody},
     standard_diet,
-    weight::utc_today,
 };
 
 /// How much the calories of a dish can differ from the planned one: a share of it, or this many kcal

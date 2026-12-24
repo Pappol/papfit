@@ -126,6 +126,25 @@ async fn a_reminder_is_sent_once_on_its_days() {
 }
 
 #[tokio::test]
+async fn a_reminder_about_a_day_opens_that_day() {
+    let client = Client::new().await;
+    client.start_plan("2026-01-05").await;
+    let phone = Phone::register(&client).await;
+    for (time, page) in [
+        ("2026-01-05T09:00:00+01:00", "/day/sleep?day=2026-01-05"),
+        ("2026-01-05T21:00:00+01:00", "/day/food?day=2026-01-05"),
+    ] {
+        reminders::send_due(&client.state.pool, time.parse().unwrap())
+            .await
+            .unwrap();
+        let messages = phone.take_messages();
+        assert_eq!(messages.len(), 1, "{time}");
+        let address = format!("https://papfit.example{page}");
+        assert_eq!(messages[0]["notification"]["navigate"], address);
+    }
+}
+
+#[tokio::test]
 async fn no_reminder_after_weighing_in() {
     let client = Client::new().await;
     let phone = Phone::register(&client).await;

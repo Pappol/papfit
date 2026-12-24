@@ -1,6 +1,6 @@
 //! Daily energy needs, the weekly meal plan, and what was actually eaten.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use axum::{
     Json,
@@ -9,15 +9,16 @@ use axum::{
 };
 use jiff::{ToSpan, civil::Date};
 use serde::{Deserialize, Serialize};
-use sqlx::{AssertSqlSafe, SqlitePool};
+use sqlx::{AssertSqlSafe, SqlitePool, types::Json as SqlJson};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     AppState,
-    error::{ApiError, ErrorBody},
-    standard_diet,
-    weight::{self, check_not_future, check_range, utc_today},
+    dates::{check_not_future, period, utc_today},
+    error::{ApiError, ErrorBody, check_range},
+    repeats::{self, RequestKey, Undo},
+    standard_diet, weight,
 };
 
 /// About 0.5 kg a week, because a kg of body weight holds roughly 7,700 kcal.
@@ -243,7 +244,6 @@ impl PlannedMeal {
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub struct Plan {
-    #[serde(skip)]
     pub id: i64,
     #[schema(format = Date)]
     starts_on: String,
@@ -267,13 +267,21 @@ impl Plan {
     }
 }
 
-pub async fn load_plan_for(pool: &SqlitePool, day: Date) -> Result<Option<Plan>, sqlx::Error> {
+/// The plans that apply on at least one day of a period, newest first. Each day has the newest plan
+/// that started by then.
+async fn load_plans(pool: &SqlitePool, from: Date, to: Date) -> Result<Vec<Plan>, sqlx::Error> {
     sqlx::query_as(AssertSqlSafe(format!(
-        "{PLAN_QUERY} WHERE starts_on <= ? ORDER BY id DESC LIMIT 1"
+        "{PLAN_QUERY} WHERE starts_on <= ? AND id >= \
+         coalesce((SELECT max(id) FROM diet_plan WHERE starts_on <= ?), 0) ORDER BY id DESC"
     )))
-    .bind(day.to_string())
-    .fetch_optional(pool)
+    .bind(to.to_string())
+    .bind(from.to_string())
+    .fetch_all(pool)
     .await
+}
+
+pub async fn load_plan_for(pool: &SqlitePool, day: Date) -> Result<Option<Plan>, sqlx::Error> {
+    Ok(load_plans(pool, day, day).await?.into_iter().next())
 }
 
 pub async fn load_latest_plan(pool: &SqlitePool) -> Result<Option<Plan>, sqlx::Error> {
@@ -317,33 +325,56 @@ pub struct MenuMeal {
     swapped_from: Option<String>,
 }
 
-/// Missing on days before the first plan.
-pub async fn load_menu(pool: &SqlitePool, day: Date) -> Result<Option<Menu>, sqlx::Error> {
-    let Some(plan) = load_plan_for(pool, day).await? else {
-        return Ok(None);
-    };
-    let swaps: Vec<sqlx::types::Json<PlannedMeal>> =
-        sqlx::query_scalar("SELECT dish FROM meal_swap WHERE day = ? AND plan_id = ?")
-            .bind(day.to_string())
-            .bind(plan.id)
+impl Menu {
+    fn new(plan: &Plan, day: Date, mut swaps: Vec<Swap>) -> Self {
+        swaps.retain(|swap| swap.plan_id == plan.id);
+        let meals = plan.meals_of(day).iter().map(|planned| {
+            match swaps.iter().find(|swap| swap.dish.meal == planned.meal) {
+                Some(swap) => MenuMeal {
+                    dish: swap.dish.clone(),
+                    swapped_from: Some(planned.name.clone()),
+                },
+                None => MenuMeal {
+                    dish: planned.clone(),
+                    swapped_from: None,
+                },
+            }
+        });
+        Self {
+            target_kcal: plan.target_kcal,
+            meals: meals.collect(),
+        }
+    }
+}
+
+struct Swap {
+    plan_id: i64,
+    dish: PlannedMeal,
+}
+
+/// The menu of each day of a period. Missing on days before the first plan.
+pub async fn load_menus(
+    pool: &SqlitePool,
+    from: Date,
+    to: Date,
+) -> Result<Vec<Option<Menu>>, sqlx::Error> {
+    let plans = load_plans(pool, from, to).await?;
+    let rows: Vec<(String, i64, SqlJson<PlannedMeal>)> =
+        sqlx::query_as("SELECT day, plan_id, dish FROM meal_swap WHERE day BETWEEN ? AND ?")
+            .bind(from.to_string())
+            .bind(to.to_string())
             .fetch_all(pool)
             .await?;
-    let meals = plan.meals_of(day).iter().map(|planned| {
-        match swaps.iter().find(|swap| swap.meal == planned.meal) {
-            Some(swap) => MenuMeal {
-                dish: swap.0.clone(),
-                swapped_from: Some(planned.name.clone()),
-            },
-            None => MenuMeal {
-                dish: planned.clone(),
-                swapped_from: None,
-            },
-        }
+    let mut swaps: HashMap<String, Vec<Swap>> = HashMap::new();
+    for (day, plan_id, SqlJson(dish)) in rows {
+        swaps.entry(day).or_default().push(Swap { plan_id, dish });
+    }
+    let menus = period(from, to).map(|day| {
+        let key = day.to_string();
+        let plan = plans.iter().find(|plan| plan.starts_on <= key)?;
+        Some(Menu::new(plan, day, swaps.remove(&key).unwrap_or_default()))
     });
-    Ok(Some(Menu {
-        target_kcal: plan.target_kcal,
-        meals: meals.collect(),
-    }))
+    Ok(menus.collect())
 }
 
 #[derive(Serialize, ToSchema)]
@@ -372,6 +403,7 @@ pub struct PlanStart {
 }
 
 /// Bring back the plan before the newest one. The plan that is undone keeps its days.
+/// Safe to repeat with the same `plan_id`.
 #[utoipa::path(
     post,
     path = "/diet/plan/undo",
@@ -379,21 +411,9 @@ pub struct PlanStart {
 )]
 async fn undo_plan(
     State(state): State<AppState>,
-    Json(PlanStart { starts_on }): Json<PlanStart>,
+    Json(undo): Json<Undo>,
 ) -> Result<StatusCode, ApiError> {
-    check_not_future(starts_on)?;
-    let inserted = sqlx::query(
-        "INSERT INTO diet_plan (starts_on, target_kcal, week, reason, undo_id) \
-         SELECT ?, target_kcal, week, reason, undo_id FROM diet_plan \
-         WHERE id = (SELECT undo_id FROM diet_plan ORDER BY id DESC LIMIT 1)",
-    )
-    .bind(starts_on.to_string())
-    .execute(&state.pool)
-    .await?;
-    if inserted.rows_affected() == 0 {
-        return Err(ApiError::Invalid("Non c'è un piano precedente.".into()));
-    }
-    Ok(StatusCode::NO_CONTENT)
+    repeats::undo_plan(&state.pool, "diet_plan", "target_kcal, week, reason", undo).await
 }
 
 /// Start the standard week, with portions that fit the current energy needs.
@@ -429,35 +449,17 @@ pub enum Status {
     Skipped,
 }
 
-#[derive(sqlx::FromRow)]
 struct LoggedMeal {
     status: Status,
-    #[sqlx(json)]
     planned: PlannedMeal,
 }
 
-async fn load_logged_meals(pool: &SqlitePool, day: Date) -> Result<Vec<LoggedMeal>, sqlx::Error> {
-    sqlx::query_as("SELECT status, planned FROM meal_log WHERE day = ?")
-        .bind(day.to_string())
-        .fetch_all(pool)
-        .await
-}
-
 pub async fn is_meal_logged(pool: &SqlitePool, day: Date, meal: Meal) -> Result<bool, sqlx::Error> {
-    let logged = load_logged_meals(pool, day).await?;
-    Ok(logged.iter().any(|l| l.planned.meal == meal))
-}
-
-/// Whether every planned meal of a day is ticked off or skipped. True without a plan.
-pub async fn is_day_logged(pool: &SqlitePool, day: Date) -> Result<bool, sqlx::Error> {
-    let Some(plan) = load_plan_for(pool, day).await? else {
-        return Ok(true);
-    };
-    let logged = load_logged_meals(pool, day).await?;
-    Ok(plan
-        .meals_of(day)
-        .iter()
-        .all(|planned| logged.iter().any(|l| l.planned.meal == planned.meal)))
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM meal_log WHERE day = ? AND meal = ?)")
+        .bind(day.to_string())
+        .bind(meal)
+        .fetch_one(pool)
+        .await
 }
 
 #[derive(Serialize, ToSchema)]
@@ -471,7 +473,7 @@ pub struct DayMeal {
     pub swapped_from: Option<String>,
 }
 
-#[derive(Serialize, ToSchema, sqlx::FromRow)]
+#[derive(Serialize, ToSchema)]
 pub struct Extra {
     id: i64,
     name: Option<String>,
@@ -489,6 +491,43 @@ pub struct Day {
 }
 
 impl Day {
+    fn new(menu: Option<Menu>, logged: Vec<LoggedMeal>, extras: Vec<Extra>) -> Self {
+        let target_kcal = menu.as_ref().map(|m| m.target_kcal);
+        let mut meals: BTreeMap<Meal, DayMeal> = BTreeMap::new();
+        for MenuMeal { dish, swapped_from } in menu.map(|m| m.meals).unwrap_or_default() {
+            let meal = DayMeal {
+                kcal: dish.kcal(),
+                planned: dish,
+                status: None,
+                swapped_from,
+            };
+            meals.insert(meal.planned.meal, meal);
+        }
+        for LoggedMeal { status, planned } in logged {
+            // A meal logged under an earlier plan of the same day has nothing to do with a later swap.
+            let swapped_from = meals
+                .remove(&planned.meal)
+                .filter(|m| m.planned.name == planned.name)
+                .and_then(|m| m.swapped_from);
+            let meal = DayMeal {
+                kcal: planned.kcal(),
+                planned,
+                status: Some(status),
+                swapped_from,
+            };
+            meals.insert(meal.planned.meal, meal);
+        }
+        let mut day = Self {
+            target_kcal,
+            eaten_kcal: 0,
+            meals: meals.into_values().collect(),
+            extras,
+        };
+        let eaten = day.meals.iter().filter(|m| m.status == Some(Status::Eaten));
+        day.eaten_kcal = eaten.map(|m| m.kcal).sum::<i64>() + day.extras_kcal();
+        day
+    }
+
     /// How many meals were eaten and how many were skipped.
     pub fn count_logged(&self) -> (usize, usize) {
         let count = |status| {
@@ -499,49 +538,61 @@ impl Day {
         };
         (count(Status::Eaten), count(Status::Skipped))
     }
+
+    /// Whether every meal is ticked off or skipped. Also true without any meals.
+    pub fn is_logged(&self) -> bool {
+        self.meals.iter().all(|m| m.status.is_some())
+    }
+
+    pub fn extras_kcal(&self) -> i64 {
+        self.extras.iter().map(|e| e.kcal).sum()
+    }
+}
+
+/// Every day of a period, oldest first.
+pub async fn load_days(pool: &SqlitePool, from: Date, to: Date) -> Result<Vec<Day>, sqlx::Error> {
+    let menus = load_menus(pool, from, to).await?;
+
+    let rows: Vec<(String, Status, SqlJson<PlannedMeal>)> =
+        sqlx::query_as("SELECT day, status, planned FROM meal_log WHERE day BETWEEN ? AND ?")
+            .bind(from.to_string())
+            .bind(to.to_string())
+            .fetch_all(pool)
+            .await?;
+    let mut logged: HashMap<String, Vec<LoggedMeal>> = HashMap::new();
+    for (day, status, SqlJson(planned)) in rows {
+        let meals = logged.entry(day).or_default();
+        meals.push(LoggedMeal { status, planned });
+    }
+
+    let rows: Vec<(String, i64, Option<String>, i64)> = sqlx::query_as(
+        "SELECT day, id, name, kcal FROM extra WHERE day BETWEEN ? AND ? ORDER BY id",
+    )
+    .bind(from.to_string())
+    .bind(to.to_string())
+    .fetch_all(pool)
+    .await?;
+    let mut extras: HashMap<String, Vec<Extra>> = HashMap::new();
+    for (day, id, name, kcal) in rows {
+        extras
+            .entry(day)
+            .or_default()
+            .push(Extra { id, name, kcal });
+    }
+
+    let days = period(from, to).zip(menus).map(|(day, menu)| {
+        let day = day.to_string();
+        Day::new(
+            menu,
+            logged.remove(&day).unwrap_or_default(),
+            extras.remove(&day).unwrap_or_default(),
+        )
+    });
+    Ok(days.collect())
 }
 
 pub async fn load_day(pool: &SqlitePool, day: Date) -> Result<Day, sqlx::Error> {
-    let menu = load_menu(pool, day).await?;
-    let target_kcal = menu.as_ref().map(|m| m.target_kcal);
-    let mut meals: BTreeMap<Meal, DayMeal> = BTreeMap::new();
-    for MenuMeal { dish, swapped_from } in menu.map(|m| m.meals).unwrap_or_default() {
-        let meal = DayMeal {
-            kcal: dish.kcal(),
-            planned: dish,
-            status: None,
-            swapped_from,
-        };
-        meals.insert(meal.planned.meal, meal);
-    }
-    for LoggedMeal { status, planned } in load_logged_meals(pool, day).await? {
-        // A meal logged under an earlier plan of the same day has nothing to do with a later swap.
-        let swapped_from = meals
-            .remove(&planned.meal)
-            .filter(|m| m.planned.name == planned.name)
-            .and_then(|m| m.swapped_from);
-        let meal = DayMeal {
-            kcal: planned.kcal(),
-            planned,
-            status: Some(status),
-            swapped_from,
-        };
-        meals.insert(meal.planned.meal, meal);
-    }
-    let meals: Vec<_> = meals.into_values().collect();
-    let extras: Vec<Extra> =
-        sqlx::query_as("SELECT id, name, kcal FROM extra WHERE day = ? ORDER BY id")
-            .bind(day.to_string())
-            .fetch_all(pool)
-            .await?;
-
-    let eaten = meals.iter().filter(|m| m.status == Some(Status::Eaten));
-    Ok(Day {
-        target_kcal,
-        eaten_kcal: eaten.map(|m| m.kcal).sum::<i64>() + extras.iter().map(|e| e.kcal).sum::<i64>(),
-        meals,
-        extras,
-    })
+    Ok(load_days(pool, day, day).await?.remove(0))
 }
 
 /// Get the planned meals of a day and what was eaten.
@@ -569,11 +620,8 @@ async fn get_next_days(
     State(state): State<AppState>,
     Path(day): Path<Date>,
 ) -> Result<Json<Vec<Day>>, ApiError> {
-    let mut days = Vec::new();
-    for day in day.series(1.day()).take(7) {
-        days.push(load_day(&state.pool, day).await?);
-    }
-    Ok(Json(days))
+    let last = day.saturating_add(6.days());
+    Ok(Json(load_days(&state.pool, day, last).await?))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -603,8 +651,9 @@ async fn put_meal(
     if updated.rows_affected() > 0 {
         return Ok(StatusCode::NO_CONTENT);
     }
-    let planned = load_menu(&state.pool, day)
+    let planned = load_menus(&state.pool, day, day)
         .await?
+        .remove(0)
         .and_then(|menu| menu.meals.into_iter().find(|m| m.dish.meal == meal))
         .map(|m| m.dish)
         .ok_or_else(|| ApiError::Invalid("Questo pasto non è nel piano di quel giorno.".into()))?;
@@ -646,16 +695,20 @@ struct NewExtra {
     kcal: i64,
 }
 
-/// Add something eaten outside the plan.
+/// Add something eaten outside the plan. Safe to repeat with the same `idempotency-key`.
 #[utoipa::path(
     post,
     path = "/diet/days/{day}/extras",
-    params(("day" = String, Path, format = Date)),
+    params(
+        ("day" = String, Path, format = Date),
+        ("idempotency-key" = Option<String>, Header, description = "A random key for this extra")
+    ),
     responses((status = 204), (status = 422, body = ErrorBody))
 )]
 async fn add_extra(
     State(state): State<AppState>,
     Path(day): Path<Date>,
+    RequestKey(key): RequestKey,
     Json(NewExtra { name, kcal }): Json<NewExtra>,
 ) -> Result<StatusCode, ApiError> {
     check_not_future(day)?;
@@ -667,12 +720,16 @@ async fn add_extra(
     {
         return Err(ApiError::Invalid("Usa un nome più corto.".into()));
     }
-    sqlx::query("INSERT INTO extra (day, name, kcal) VALUES (?, ?, ?)")
-        .bind(day.to_string())
-        .bind(name)
-        .bind(kcal)
-        .execute(&state.pool)
-        .await?;
+    sqlx::query(
+        "INSERT INTO extra (day, name, kcal, request_key) VALUES (?, ?, ?, ?) \
+         ON CONFLICT (request_key) DO NOTHING",
+    )
+    .bind(day.to_string())
+    .bind(name)
+    .bind(kcal)
+    .bind(key)
+    .execute(&state.pool)
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

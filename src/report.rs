@@ -4,14 +4,16 @@ use axum::{
     Json,
     extract::{Path, State},
 };
-use jiff::{ToSpan, civil::Date};
+use jiff::civil::Date;
 use serde::Serialize;
 use sqlx::SqlitePool;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    AppState, diet,
+    AppState,
+    dates::monday_of,
+    diet,
     error::ApiError,
     sleep::{self, SleepReport},
     training::{self, WorkoutStatus},
@@ -75,27 +77,26 @@ async fn get_report(
 }
 
 pub async fn load(pool: &SqlitePool, to: Date) -> anyhow::Result<Report> {
-    let from = training::monday_of(to)?;
+    let from = monday_of(to)?;
     let mut diet = DietReport::default();
     let mut training = TrainingReport::default();
     let (mut kcal, mut target_kcal) = (0, 0);
-    for day in from.series(1.day()).take_while(|day| *day <= to) {
-        let meals = diet::load_day(pool, day).await?;
+    for meals in diet::load_days(pool, from, to).await? {
         let (eaten, skipped) = meals.count_logged();
         diet.planned_meals += meals.meals.len();
         diet.eaten_meals += eaten;
         diet.skipped_meals += skipped;
         diet.extras += meals.extras.len();
-        diet.extras_kcal += meals.extras.iter().map(|e| e.kcal).sum::<i64>();
+        diet.extras_kcal += meals.extras_kcal();
         if let Some(target) = meals.target_kcal
-            && eaten + skipped == meals.meals.len()
+            && meals.is_logged()
         {
             diet.complete_days += 1;
             kcal += meals.eaten_kcal;
             target_kcal += target;
         }
-
-        let workouts = training::load_day(pool, day).await?;
+    }
+    for workouts in training::load_days(pool, from, to).await? {
         if let Some(planned) = workouts.planned {
             training.planned += 1;
             training.done += i64::from(planned.status == Some(WorkoutStatus::Done));
