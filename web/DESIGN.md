@@ -18,13 +18,15 @@ Anthropic's or Claude's name or logo in the interface.
 - **Navigation:** five tabs at most, so that they fit a phone. Impostazioni is the last one and holds what is
   rarely changed, reminders included. Never repeat a link to it on every page. A tab with several pages names
   them at the top (`Views`), and that name is the visible title. Pages below those have a `BackLink`.
-- **Oggi** has three sections and nothing else: Cibo, Attività and Sonno. They fit one phone screen, show in a line
-  or two where the day stands, and each opens its own page under `/day`, where the logging happens.
-- **One question per page:** Oggi and its pages are for logging, a Settimana page for looking ahead, Progressi for
+- **Oggi** fits one phone screen without scrolling, 640 px high with the tabs. At the top, only for today, a small
+  `Dashboard` motivates: the way to the goal weight and this week's counts. To add a number there, take one out.
+  Below it are three sections and nothing else, Cibo, Attività and Sonno. They show in a line or two where the day stands, and each opens its own page under `/day`, where the logging happens.
+- **One question per page:** Oggi and its pages are for logging, a Settimana page for looking ahead
+  (in Pasti, today and tomorrow start open), Progressi for
   looking back. The weight is the only thing logged elsewhere, on its own page. Goals, plan settings and long
   histories have pages of their own. Aim for two phone screens at most, lists aside, and say each thing once. When there is something to decide on another page,
   a highlighted `LinkRow` says so.
-- **One bold element per screen**, and everything around it stays quiet. On Oggi it is the calories left.
+- **One bold element per screen**, and everything around it stays quiet. On Oggi it is the weight lost.
 - **Numbers before sentences:** put figures in `.stats` or beside a `Meter`, not in a paragraph. Explanations are
   short and come last, or wait in a closed `details`. Medical warnings and anything that loses data stay visible.
 - **Controls:** at least 44 px high. One filled `.primary` button per form; everything else is `.quiet`.

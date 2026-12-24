@@ -19,6 +19,10 @@
 	let diet = $state.raw<DietPlan>();
 	let days = $state.raw<(Day & { day: string })[]>([]);
 	const task = new Task();
+	/** Today and tomorrow are what the user cooks or shops for next. */
+	const OPEN_DAYS = 2;
+	/** The days that the user opened or closed. */
+	let opened = $state<Record<string, boolean>>({});
 
 	async function refresh() {
 		const first = today();
@@ -42,7 +46,10 @@
 
 	/** Breakfasts and snacks repeat, so lunch and dinner tell the days apart. */
 	const mainDishes = (meals: PlannedMeal[]) =>
-		meals.filter(({ meal }) => meal === 'lunch' || meal === 'dinner').map(({ name }) => name);
+		meals
+			.filter(({ meal }) => meal === 'lunch' || meal === 'dinner')
+			.map(({ name }) => name)
+			.join(' · ');
 
 	task.run(refresh);
 </script>
@@ -61,17 +68,18 @@
 			<LinkRow href="/plan/calories" name="Le tue calorie sono cambiate" highlighted />
 		</div>
 	{/if}
-	{#each days as { day, meals } (day)}
-		<details class="day">
+	{#each days as { day, meals }, i (day)}
+		<details
+			class="day"
+			bind:open={() => opened[day] ?? i < OPEN_DAYS, (open) => (opened[day] = open)}
+		>
 			<summary>
 				<h2>
-					{day === today() ? 'Oggi' : WEEKDAYS[weekdayIndex(day)]}
+					{['Oggi', 'Domani'][i] ?? WEEKDAYS[weekdayIndex(day)]}
 					<small class="muted">{formatDay(day, { day: 'numeric', month: 'short' })}</small>
 				</h2>
 				<Icon name="down" size={16} />
-				<span class="dishes muted">
-					{#each mainDishes(meals) as dish, i (i)}<span>{dish}</span>{/each}
-				</span>
+				<span class="dishes muted">{mainDishes(meals)}</span>
 			</summary>
 			<div class="meals">
 				<MealList {day} {meals} busy={task.busy} onswap={(meal, name) => swap(day, meal, name)} />
@@ -102,7 +110,7 @@
 
 	.day summary {
 		display: grid;
-		grid-template-columns: 1fr auto;
+		grid-template-columns: minmax(0, 1fr) auto;
 		gap: 0 0.75rem;
 		padding-block: 0.75rem;
 		font-weight: 400;
@@ -125,11 +133,14 @@
 
 	.dishes {
 		grid-column: 1 / -1;
-		margin-top: 0.125rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
-	.dishes span {
-		display: block;
+	[open] h2 {
+		font-size: 1.25rem;
+		font-weight: 600;
 	}
 
 	/* The open day names every dish below. */
