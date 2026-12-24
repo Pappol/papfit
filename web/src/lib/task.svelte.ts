@@ -28,7 +28,10 @@ export class Task {
 			// A slow answer says nothing about what failed after it was asked for.
 			if ((this.#failed.get(key)?.order ?? order) < order) this.#set(key);
 		} catch (problem) {
-			this.#set(key, { action, message: errorMessage(problem), order });
+			// What was asked for later still has to be tried again, so a slow failure must not hide it.
+			if ((this.#failed.get(key)?.order ?? 0) < order) {
+				this.#set(key, { action, message: errorMessage(problem), order });
+			}
 		} finally {
 			this.#running--;
 		}
@@ -50,7 +53,9 @@ export class Task {
 		for (const [key, { action }] of this.#failed) this.run(action, key);
 	};
 
-	clear() {
-		this.#failed = new Map();
+	/** Forgets what failed, or only what failed with this key. */
+	clear(key?: string) {
+		if (key === undefined) this.#failed = new Map();
+		else if (this.#failed.has(key)) this.#set(key);
 	}
 }

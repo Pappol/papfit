@@ -3,9 +3,9 @@
 A self-hosted tracker for diet, weight, exercise and sleep, made for one person and a Raspberry Pi. It is
 one small Rust server with a SQLite database and a web app that installs on the phone's Home Screen.
 
-Papfit is at an early stage. So far it has a weekly meal plan with meal swaps, a shopping list and a food
-log with calories of 22,000 foods, a light training plan that follows the seasons, weight tracking with a smoothed trend, a goal and
-milestones, a sleep log with charts, a weekly report, patterns such as extras after short nights, and
+It has a weekly meal plan with meal swaps, a shopping list and a food log with calories of 22,000 foods, a
+light training plan that follows the seasons, weight tracking with a smoothed trend, a goal and milestones, a
+sleep log with charts, a weekly report, patterns such as extras after short nights, and
 reminders. An AI model can review the progress and adjust both plans.
 
 > [!WARNING]

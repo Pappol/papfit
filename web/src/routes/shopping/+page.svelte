@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		ApiError,
 		getShopping,
 		saveBought,
 		startShopping,
@@ -14,6 +15,8 @@
 	import { Task } from '#lib/task.svelte.ts';
 
 	const MAX_DAYS = 7;
+	/** Separates a new list from ticks, whose keys are foods. */
+	const NEW_LIST = 'new list';
 
 	let shopping = $state.raw<Shopping>();
 	/** Ticks that are still being saved. In a shop the connection can be slow. */
@@ -73,12 +76,20 @@
 		const { food } = item;
 		if (starting || food in saving) return;
 		const bought = !item.bought;
+		// The user went on with this list, so trying again must not replace it.
+		task.clear(NEW_LIST);
+		let refused = false;
 		// Several can fail in a shop without a signal, and then each has to be tried again.
 		task.run(async () => {
+			// The list can be another one by now, and then trying again only loads it.
+			if (refused) return refresh();
 			saving[food] = bought;
 			try {
 				await saveBought(food, bought);
 				setBought(food, bought);
+			} catch (problem) {
+				refused = problem instanceof ApiError && problem.isRefusal;
+				throw problem;
 			} finally {
 				delete saving[food];
 				ticks++;
@@ -90,19 +101,19 @@
 		event.preventDefault();
 		if (task.busy) return;
 		const first = addDays(clock.today, startsIn);
+		// Ticks that failed belong to the list before.
+		task.clear();
 		task.run(async () => {
 			starting = true;
 			try {
 				await startShopping(first, days);
-				// Ticks that failed belong to the list before.
-				task.clear();
 				sorting = true;
 				await refresh();
 				choosing = false;
 			} finally {
 				starting = false;
 			}
-		});
+		}, NEW_LIST);
 	}
 
 	onVisible(() => {

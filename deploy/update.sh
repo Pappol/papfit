@@ -15,7 +15,8 @@ if [[ -s $progress && ${1:-} != --resume ]]; then
 	deploy/update.sh --resume || true
 fi
 
-exec 9>.update.lock
+# Locks the folder itself, because a lock file made with sudo would stop the automatic updates.
+exec 9<.
 if ! flock --nonblock 9; then
 	echo "Another update is running." >&2
 	exit 1

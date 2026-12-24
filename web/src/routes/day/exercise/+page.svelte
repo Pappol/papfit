@@ -22,6 +22,13 @@
 	let sport = $state<Sport>('walking');
 	let text = $state('');
 	let error = $state('');
+	/** Stays the same while the same activity is sent again. What was changed is another one. */
+	let key = newKey();
+	const startAgain = () => (key = newKey());
+	// The form stays filled when the page moves on to another day.
+	$effect(() => {
+		if (day) startAgain();
+	});
 	/** The last deleted session, to be able to put it back on its day. */
 	let deleted = $state.raw<{ day: string; session: Session }>();
 
@@ -30,9 +37,10 @@
 		const minutes = parseWholeNumber(text);
 		error = minutes === null ? 'Inserisci i minuti come numero intero, per esempio 25.' : '';
 		if (minutes === null) return;
-		const key = newKey();
+		const session = { sport, minutes, key };
 		save(async (day) => {
-			await addSession(day, sport, minutes, key);
+			await addSession(day, session.sport, session.minutes, session.key);
+			startAgain();
 			adding = false;
 			text = '';
 		});
@@ -86,7 +94,7 @@
 				</button>
 			</div>
 			{#if adding}
-				<form onsubmit={submit}>
+				<form onsubmit={submit} oninput={startAgain}>
 					<label>
 						Attività
 						<select bind:value={sport}>

@@ -252,8 +252,10 @@ pub async fn restore_missing(database: &Path, backup_dir: &Path) -> Result<()> {
     if database.exists() {
         return Ok(());
     }
-    // Whatever their date, because the clock can be wrong right after a power cut.
-    let backups = list(backup_dir)?;
+    // Those from the future come last instead of being left out, because the clock can also be behind.
+    let now = Timestamp::now();
+    let mut backups = list(backup_dir)?;
+    backups.sort_by_key(|b| b.is_from_future(now));
     for backup in &backups {
         match restore(&backup.path, database).await {
             Ok(_) => {
@@ -453,7 +455,18 @@ mod tests {
         restore_missing(&path, &backups).await.unwrap();
         assert_eq!(notes(&path).await, ["a"]);
 
-        // A clock that is behind and a damaged backup do not matter.
+        // One that was made while the clock was ahead can be old, so it is only the last resort.
+        let ahead = Timestamp::now() + SignedDuration::from_hours(24 * 365);
+        let empty = db::open(&dir.path().join("empty.db")).await.unwrap();
+        create_at(&empty, &backups, Kind::Daily, ahead)
+            .await
+            .unwrap();
+        empty.close().await;
+        fs::remove_file(&path).unwrap();
+        restore_missing(&path, &backups).await.unwrap();
+        assert_eq!(notes(&path).await, ["a"]);
+
+        // A damaged backup does not matter.
         let damaged = backups.join("papfit-20990101T000000Z-daily.db");
         fs::write(&damaged, "not a database at all".repeat(100)).unwrap();
         fs::remove_file(&path).unwrap();
